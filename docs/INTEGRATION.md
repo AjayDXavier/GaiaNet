@@ -68,8 +68,9 @@ python -m venv .venv-legacy
 .\.venv-legacy\Scripts\python.exe -m streamlit run app.py
 ```
 
-The legacy AI panel retains its original model configuration; model downloads,
-Gemini/CLIP live inference and BigQuery are not included in the isolated tests.
+The legacy AI panel retains its model configuration. Gemini and CLIP are selected explicitly before running image identification. The core dashboard does not import PyTorch or Transformers at startup. Optional local CLIP dependencies are in `requirements-clip.txt`; install/use them only in an approved compatible environment. If Windows Application Control blocks a native library, leave system protection enabled and use the other dashboard features. Gemini sends an image externally only on request. A CLIP label ranking is not verified species identification.
+
+The legacy startup smoke test verifies the dashboard with both native ML imports blocked. Model downloads, actual Gemini/CLIP live inference and BigQuery are not included in the isolated tests.
 Do not treat experimental AI-generated forecasts as a validated ecological analysis.
 The user must explicitly initiate any external model request. Run on a private
 local machine, not as a public deployment. Set cloud credentials only locally.

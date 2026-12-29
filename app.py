@@ -1,6 +1,7 @@
 import os
 import io
 import json
+import hashlib
 from datetime import datetime
 from typing import List, Dict
 
@@ -104,14 +105,11 @@ h1, h2, h3, h4, h5, h6 {
 </style>
 """, unsafe_allow_html=True)
 
-# CLIP fallback
-from transformers import pipeline
-
 # Gemini SDK import
 try:
     import google.generativeai as genai
     HAS_GEMINI = True
-except:
+except Exception:
     HAS_GEMINI = False
 
 
@@ -135,15 +133,18 @@ st.sidebar.header("Configuration")
 
 api_key = st.sidebar.text_input("Gemini API Key", type="password")
 
-if api_key:
-    os.environ["GEMINI_API_KEY"] = api_key
-
-if HAS_GEMINI and "GEMINI_API_KEY" in os.environ:
-    genai.configure(api_key=os.environ["GEMINI_API_KEY"])
-    GEMINI_MODEL = "gemini-2.5-pro"
-    st.sidebar.success("Gemini Ready ✔")
+GEMINI_KEY = api_key or os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GAIANET_GEMINI_MODEL", "gemini-2.5-pro")
+GEMINI_READY = False
+if HAS_GEMINI and GEMINI_KEY:
+    try:
+        genai.configure(api_key=GEMINI_KEY)
+        GEMINI_READY = True
+        st.sidebar.success("Gemini configured")
+    except Exception:
+        st.sidebar.warning("Gemini configuration failed. Check your local API settings.")
 else:
-    st.sidebar.warning("Gemini key missing → CLIP fallback only.")
+    st.sidebar.info("Gemini is not configured. CLIP is optional and loads only when requested.")
 
 
 # =========================================================
@@ -174,12 +175,42 @@ def safe_json_parse(text):
 # =========================================================
 @st.cache_resource
 def load_clip():
-    try:
-        return pipeline("zero-shot-image-classification", model="openai/clip-vit-base-patch32")
-    except:
-        return None
+    # A native dependency can be unavailable or blocked by an OS policy.
+    # Do not import Transformers/PyTorch at app startup or cache failures.
+    from transformers import pipeline
+    return pipeline("zero-shot-image-classification", model="openai/clip-vit-base-patch32")
 
-clip_pipe = load_clip()
+
+def model_failure(message):
+    return {"raw": None, "parsed": None, "error": message}
+
+
+def clip_species_analysis(img, labels):
+    try:
+        classifier = load_clip()
+        predictions = classifier(img, candidate_labels=labels)
+        top = predictions[0]
+        # Zero-shot ranking among a limited set is not verified species identification.
+        return {"parsed": {
+            "species_detected": [{"common_name": top["label"], "scientific_name": "",
+                                 "confidence": "unverified candidate ranking"}],
+            "count": None,
+            "habitat_type": "Unknown",
+            "observations": "CLIP ranks the provided labels only; the true species may be absent.",
+            "recommendation_summary": "Verify the image and taxon independently."
+        }, "raw": predictions}
+    except Exception:
+        return model_failure("Local CLIP is unavailable. Its model or native dependencies may be missing or blocked by Windows Application Control. The research workspace and other dashboard features remain available.")
+
+
+def safe_model_request(fn, *args):
+    try:
+        result = fn(*args)
+        if not isinstance(result, dict):
+            return model_failure("The model returned an unexpected response.")
+        return result
+    except Exception:
+        return model_failure("The model request failed. Check your API key, model access, and connectivity locally.")
 
 
 # =========================================================
@@ -188,8 +219,8 @@ clip_pipe = load_clip()
 
 # ---------- Species Detection ----------
 def gemini_species_analysis(image_bytes):
-    if not HAS_GEMINI or "GEMINI_API_KEY" not in os.environ:
-        return {"error": "Gemini unavailable"}
+    if not GEMINI_READY:
+        return {"raw": None, "parsed": None, "error": "Gemini unavailable"}
 
     prompt = """
 You are a wildlife biologist. Analyze the image and return ONLY JSON in this structure:
@@ -225,8 +256,8 @@ You are a wildlife biologist. Analyze the image and return ONLY JSON in this str
 
 # ---------- Population Forecast ----------
 def gemini_population_forecast(species_name, history_list):
-    if not HAS_GEMINI or "GEMINI_API_KEY" not in os.environ:
-        return {"error": "Gemini unavailable"}
+    if not GEMINI_READY:
+        return {"raw": None, "parsed": None, "error": "Gemini unavailable"}
 
     csv_data = "date,count\n" + "\n".join(
         f"{r['date']},{r['count']}" for r in history_list
@@ -264,8 +295,8 @@ Return ONLY JSON:
 
 # ---------- Ecosystem Modeling ----------
 def gemini_ecosystem_model(species_list, context=""):
-    if not HAS_GEMINI or "GEMINI_API_KEY" not in os.environ:
-        return {"error": "Gemini unavailable"}
+    if not GEMINI_READY:
+        return {"raw": None, "parsed": None, "error": "Gemini unavailable"}
 
     species_csv = ", ".join(species_list)
     first_species = species_list[0] if species_list else "unknown species"
@@ -314,8 +345,8 @@ Return ONLY JSON:
 
 # ---------- Recommendations ----------
 def gemini_recommendations(species, status, eco_summary):
-    if not HAS_GEMINI or "GEMINI_API_KEY" not in os.environ:
-        return {"error": "Gemini unavailable"}
+    if not GEMINI_READY:
+        return {"raw": None, "parsed": None, "error": "Gemini unavailable"}
 
     eco_json = json.dumps(eco_summary)
 
@@ -422,94 +453,100 @@ with tabs[1]:
     st.markdown("<div class='section-header'>🦜 Species Detection</div>", unsafe_allow_html=True)
 
     colA, colB = st.columns([1, 2])
-
     with colA:
-        uploaded = st.file_uploader("📤 Upload wildlife image", type=["jpg", "png"])
+        uploaded = st.file_uploader("📤 Upload wildlife image", type=["jpg", "jpeg", "png"])
         history_csv = st.file_uploader("📊 Optional: Population History CSV", type=["csv"])
-        auto_run = st.checkbox("⚡ Auto-run advanced analysis", value=True)
+        method = st.radio("Identification method", ["Gemini (cloud)", "CLIP (local)"],
+                          index=0 if GEMINI_READY else 1)
+        if method == "CLIP (local)":
+            st.caption("Optional local model: first use may download model weights. Results rank candidate labels, not verified species.")
+            label_text = st.text_input("Candidate labels (comma separated)", "bear, lion, tiger, wolf, elephant, deer, bird, dog, cat, reptile, insect, other")
+        else:
+            st.caption("Gemini sends the uploaded image to the configured external model only when you request identification. Use an image you are permitted to share.")
+            label_text = ""
+        run = st.button("Run species identification", disabled=uploaded is None)
 
     with colB:
         if uploaded:
-            img = Image.open(uploaded).convert("RGB")
-            st.image(img, width=450, caption="Uploaded Image")
+            image_data = uploaded.getvalue()
+            selection = (hashlib.sha256(image_data).hexdigest(), method, label_text)
+            if st.session_state.get("identification_selection") != selection:
+                for key in ("analysis", "forecast", "ecosystem", "recs", "history"):
+                    st.session_state.pop(key, None)
+                st.session_state["identification_selection"] = selection
+            try:
+                if len(image_data) > 12 * 1024 * 1024:
+                    raise ValueError("Image too large")
+                img = Image.open(io.BytesIO(image_data))
+                if img.width * img.height > 20_000_000:
+                    raise ValueError("Image dimensions too large")
+                img = img.convert("RGB")
+                st.image(img, width=450, caption="Uploaded Image")
+            except Exception:
+                img = None
+                st.warning("Choose a valid JPEG or PNG, up to 12 MB and 20 megapixels.")
+            if run and img is not None:
+                for key in ("forecast", "ecosystem", "recs", "history"):
+                    st.session_state.pop(key, None)
+                if method == "Gemini (cloud)":
+                    if not GEMINI_READY:
+                        analysis = model_failure("Configure a Gemini API key in the sidebar first.")
+                    else:
+                        with st.spinner("Analyzing image with Gemini..."):
+                            analysis = safe_model_request(gemini_species_analysis, image_to_bytes(img))
+                else:
+                    labels = list(dict.fromkeys(label.strip() for label in label_text.split(",") if label.strip()))
+                    if not 2 <= len(labels) <= 30 or any(len(label) > 80 for label in labels):
+                        analysis = model_failure("Enter 2–30 distinct candidate labels, each at most 80 characters.")
+                    else:
+                        with st.spinner("Loading optional CLIP model and ranking candidates..."):
+                            analysis = clip_species_analysis(img, labels)
+                st.session_state["analysis"] = analysis
 
-            st.markdown("<div class='card'>", unsafe_allow_html=True)
-            st.subheader("🔍 Running Species Detection…")
-
-            img_bytes = image_to_bytes(img)
-
-            if HAS_GEMINI and "GEMINI_API_KEY" in os.environ:
-                with st.spinner("Analyzing image with Gemini..."):
-                    analysis = gemini_species_analysis(img_bytes)
-            else:
-                st.info("Using CLIP fallback (Gemini not available).")
-                labels = ["bear", "lion", "tiger", "wolf", "elephant", "deer"]
-                preds = clip_pipe(img, labels)
-                top = preds[0]["label"]
-
-                analysis = {
-                    "parsed": {
-                        "species_detected": [{"common_name": top, "scientific_name": "", "confidence": "medium"}],
-                        "count": 1,
-                        "habitat_type": "unknown",
-                        "observations": "CLIP fallback",
-                        "recommendation_summary": "Observe habitat quality."
-                    },
-                    "raw": preds
-                }
-
-            st.session_state["analysis"] = analysis
-
-            parsed = analysis["parsed"]
-            if parsed:
-                st.success(f"**Species Detected:** {parsed['species_detected'][0]['common_name']}")
-                st.write(f"**Scientific Name:** {parsed['species_detected'][0]['scientific_name']}")
-                st.write(f"**Confidence:** {parsed['species_detected'][0]['confidence']}")
-                st.write(f"**Habitat:** {parsed['habitat_type']}")
-                st.write(f"**Notes:** {parsed['observations']}")
-            else:
-                st.warning("Could not parse model output.")
-            st.markdown("</div>", unsafe_allow_html=True)
-
-            # History Handling
-            if history_csv:
-                df = pd.read_csv(history_csv, parse_dates=["date"])
-            else:
-                today = datetime.utcnow().date()
-                hist = []
-                base = 120
-                for i in range(6):
-                    d = today.replace(day=1) - pd.DateOffset(months=i)
-                    hist.append({"date": d.strftime("%Y-%m-%d"), "count": base - i * 12})
-                df = pd.DataFrame(hist[::-1])
-
-            st.session_state["history"] = df
-
-            st.markdown("<div class='card'>", unsafe_allow_html=True)
-            if auto_run:
-                species = parsed["species_detected"][0]["common_name"]
-                history_list = [
-                    {"date": r["date"].strftime("%Y-%m-%d"), "count": int(r["count"])}
-                    for _, r in df.iterrows()
-                ]
-
-                with st.spinner("📈 Forecasting population..."):
-                    st.session_state["forecast"] = gemini_population_forecast(species, history_list)
-
-                with st.spinner("🕸 Modeling ecosystem..."):
-                    species_list = [s["common_name"] for s in parsed["species_detected"]]
-                    st.session_state["ecosystem"] = gemini_ecosystem_model(species_list)
-
-                with st.spinner("🛠 Generating conservation recommendations..."):
-                    status = parsed["recommendation_summary"]
-                    st.session_state["recs"] = gemini_recommendations(
-                        species, status, st.session_state["ecosystem"]["parsed"]
-                    )
-                st.success("All advanced analyses completed.")
-            st.markdown("</div>", unsafe_allow_html=True)
+            analysis = st.session_state.get("analysis", {})
+            parsed = analysis.get("parsed")
+            reported = parsed.get("species_detected") if isinstance(parsed, dict) else None
+            if analysis.get("error"):
+                st.warning(analysis["error"])
+            elif isinstance(reported, list) and reported and isinstance(reported[0], dict):
+                species = reported[0]
+                st.subheader("Identification candidate")
+                st.write("Common name:", species.get("common_name") or "Unreported")
+                st.write("Scientific name:", species.get("scientific_name") or "Unverified")
+                st.write("Model confidence:", species.get("confidence") or "Unreported")
+                st.write("Habitat:", parsed.get("habitat_type") or "Unreported")
+                st.write("Notes:", parsed.get("observations") or "Unreported")
+                st.caption("Model output is exploratory. Confirm the taxon independently before research use.")
+                if history_csv and GEMINI_READY and st.button("Run optional exploratory analyses"):
+                    try:
+                        df = pd.read_csv(history_csv, parse_dates=["date"])
+                        if df.empty or len(df) > 1000 or df["date"].isna().any():
+                            raise ValueError("Invalid history")
+                        counts = pd.to_numeric(df["count"], errors="raise")
+                        if counts.isna().any() or (counts < 0).any() or (counts % 1 != 0).any():
+                            raise ValueError("Invalid counts")
+                        history = [{"date":row["date"].strftime("%Y-%m-%d"),"count":int(count)}
+                                   for (_,row),count in zip(df.iterrows(),counts)]
+                        common_name = str(species.get("common_name") or "unverified candidate")
+                        st.session_state["history"] = df
+                        st.session_state["forecast"] = safe_model_request(gemini_population_forecast,common_name,history)
+                        st.session_state["ecosystem"] = safe_model_request(gemini_ecosystem_model,[common_name])
+                        ecosystem = st.session_state["ecosystem"].get("parsed")
+                        if ecosystem is not None:
+                            st.session_state["recs"] = safe_model_request(gemini_recommendations,common_name,"Unverified",ecosystem)
+                        st.caption("Explore model output in the other tabs. These are not validated ecological forecasts.")
+                    except Exception:
+                        st.warning("Invalid population history. Provide date and nonnegative integer count columns (at most 1,000 rows).")
+                elif not history_csv:
+                    st.caption("For optional population analysis, provide your own history CSV. No artificial counts are generated.")
+            elif analysis:
+                st.warning("No usable species candidate was returned.")
+            elif img is not None:
+                st.info("Choose an identification method and click Run species identification.")
         else:
+            for key in ("analysis", "forecast", "ecosystem", "recs", "history", "identification_selection"):
+                st.session_state.pop(key, None)
             st.info("Upload an image to begin analysis.")
-
 
 
 # =========================================================

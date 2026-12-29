@@ -1,0 +1,4 @@
+# Optional local image classifier; install only on an approved compatible environment.
+torch
+transformers
+ftfy

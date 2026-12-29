@@ -25,6 +25,8 @@ jobs:
       - run: node --check gaianet/static/grid.js
       - run: node --check gaianet/static/globe.js
       - run: node --test tests/js/globe.test.cjs
+      - run: python -m pip install 'streamlit>=1.36,<2' matplotlib
+      - run: python tests/legacy_streamlit_smoke.py
   browser-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
