@@ -1,9 +1,3 @@
-from google.cloud import bigquery
-
-# BigQuery will automatically use GOOGLE_APPLICATION_CREDENTIALS
-bq_client = bigquery.Client()
- 
-
 import os
 import io
 import json
@@ -11,6 +5,7 @@ from datetime import datetime
 from typing import List, Dict
 
 import streamlit as st
+st.set_page_config(page_title="GaiaNet — Gemini Hybrid Mode", layout="wide")
 from PIL import Image
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -123,7 +118,6 @@ except:
 # =========================================================
 # STREAMLIT CONFIG
 # =========================================================
-st.set_page_config(page_title="GaiaNet — Gemini Hybrid Mode", layout="wide")
 
 st.title("🌍 GaiaNet — Biodiversity AI Platform (Gemini Hybrid Mode)")
 st.write("Upload an image → get species detection → forecast population → ecosystem modeling → recommendations.")
@@ -134,6 +128,9 @@ st.write("Upload an image → get species detection → forecast population → 
 # =========================================================
 # SIDEBAR — API KEY
 # =========================================================
+st.sidebar.header("Research workspace")
+st.sidebar.link_button("Open 3D research atlas", "http://127.0.0.1:8000/research/atlas", use_container_width=True)
+st.sidebar.caption("Start the GaiaNet backend locally first. Enter the operator token in the atlas, not here.")
 st.sidebar.header("Configuration")
 
 api_key = st.sidebar.text_input("Gemini API Key", type="password")
@@ -398,16 +395,22 @@ with tabs[0]:
     </div>
     """, unsafe_allow_html=True)
 
-    st.subheader("🔎 WDPA Test Query (BigQuery Connection Check)")
+    st.subheader("Research data and evidence")
+    st.link_button("Open local research atlas", "http://127.0.0.1:8000/research/atlas")
+    st.caption("Explore the verified GBIF ingestion, spatial grid, IUCN evidence, NASA POWER weather context, and aggregate reports. This workspace runs separately from the original AI dashboard.")
+    st.info("Legacy AI outputs and simulations are exploratory, not validated ecological forecasts. Conservation reference data requires appropriate permission.")
 
-    query = """
-    SELECT *
-    FROM `gen-lang-client-0789978240.gaia_net_dwc_data.wdpa_temp_1`
-    LIMIT 5
-    """
-
-    df = bq_client.query(query).to_dataframe()
-    st.dataframe(df)
+    # Preserve a BigQuery connectivity check without an automatic raw WDPA query.
+    table_id = os.getenv("GAIANET_BIGQUERY_TABLE", "").strip()
+    if table_id and st.button("Check configured BigQuery table metadata"):
+        try:
+            from google.cloud import bigquery
+            table = bigquery.Client().get_table(table_id)
+            st.success("Configured table is reachable. No table rows retrieved.")
+        except Exception:
+            st.warning("Could not check the configured table. Verify application credentials and permissions locally.")
+    elif not table_id:
+        st.caption("Optional: set GAIANET_BIGQUERY_TABLE to an authorized table for a metadata-only connectivity check.")
 
 
 
@@ -592,3 +595,4 @@ with tabs[5]:
 
     st.subheader("Recommendations Raw Output:")
     st.json(st.session_state.get("recs"))
+

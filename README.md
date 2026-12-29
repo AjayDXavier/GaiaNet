@@ -1,3 +1,24 @@
+# GaiaNet — Biodiversity Intelligence
+
+## Current development: unified research workspace
+
+GaiaNet began at SEED Hackathon 2025 and is continuing in its original repository. The new local FastAPI research workspace extends the original Streamlit and ingestion architecture, rather than replacing those contributions or rewriting the original Git history.
+
+### Original project contributors
+
+- **[Ajay Domnic Xavier (@AjayDXavier)](https://github.com/AjayDXavier)** — original biodiversity AI dashboard, multimodal workflows, and later research-workspace development.
+- **[Divya (@Divya-A10)](https://github.com/Divya-A10)** — original GBIF/Cloud Run ingestor, IUCN ingestion, BigQuery integration, container configuration, Streamlit updates and project documentation. See the [original ingestor commit](https://github.com/AjayDXavier/GaiaNet/commit/d9adbecc6d213ae79045efcc2183ebee9c631d69), [cloud service commit](https://github.com/AjayDXavier/GaiaNet/commit/ae250de5a572b3ebfedfe4f9794ac0be641fdd4b), and [IUCN integration commit](https://github.com/AjayDXavier/GaiaNet/commit/44daddb764f1f280eeaca50498f618563c5b1a7e).
+
+These are credits for the original project, not a claim of co-authorship of later commits. The authentic original commits remain in the repository's ancestry.
+
+- [Unified local setup and integration notes](docs/INTEGRATION.md)
+- [Research workspace documentation](docs/RESEARCH_WORKSPACE.md)
+- [Acceptance checklist](docs/VERIFY_1_0.md)
+
+The research atlas uses FastAPI, HTML/CSS, JavaScript and WebGL. The original Streamlit AI dashboard remains available, with an explicit link to the local atlas. The original hackathon documentation follows for historical context; experimental forecasts and simulated analysis are not validated scientific results.
+
+---
+
 # 🌍 GaiaNet — Biodiversity Intelligence Platform (Hackathon Edition)
 
 **AI-Powered Ecosystem Monitoring using Google Gemini 2.5 Pro**
@@ -268,3 +289,4 @@ All rights reserved by IUCN.
 Available at: www.protectedplanet.net.
 
 ---
+

@@ -1,0 +1,9 @@
+**
+!backend/
+!backend/requirements.txt
+!backend/gaianet/
+!backend/gaianet/**
+!gaianet-ingestor/
+!gaianet-ingestor/main.py
+**/__pycache__/
+**/*.pyc

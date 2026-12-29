@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>GaiaNet — Research workspace</title>
+  <link rel="stylesheet" href="/research/assets/grid.css">
+  <script defer src="/research/assets/globe.js"></script>
+  <script defer src="/research/assets/grid.js"></script>
+</head>
+<body>
+  <header><div class="brand"><span class="mark" aria-hidden="true">✳</span> GaiaNet<span class="version"> / Research workspace</span></div><div class="header-actions"><span class="quiet">Local research · v1.0</span><button id="clear-session" type="button">Clear session</button></div></header>
+  <main>
+    <section class="heading">
+      <div><h1>Research atlas</h1><p>Explore biodiversity observations, environmental context and conservation evidence in one local research workspace.</p></div>
+      <a href="/docs">API documentation ↗</a>
+    </section>
+    <nav class="section-nav" aria-label="Research workspace sections">
+      <a href="#controls">Job</a><a href="#map-panel">Atlas</a><a href="#climate-panel">Weather</a><a href="#evidence-title">IUCN evidence</a><a href="#coverage-title">Boundaries</a><a href="#risk-panel">Screening</a><a href="#report-panel">Report</a>
+    </nav>
+    <form id="controls" autocomplete="off">
+      <div class="fields">
+        <label>Imported job ID<input id="job" type="text" required maxlength="64" placeholder="Paste your local job ID"></label>
+        <label>Operator token<input id="token" type="password" required maxlength="512" autocomplete="off" placeholder="Local operator token"></label>
+        <button type="submit" id="load">Load grid</button>
+      </div>
+      <div class="job-discovery">
+        <button id="discover-jobs" type="button" class="secondary-button">Find imported jobs</button>
+        <label>Local imported jobs<select id="job-picker" disabled><option value="">Enter your token to find jobs</option></select></label>
+        <button id="more-jobs" class="secondary-button" type="button" disabled>More jobs</button>
+      </div>
+      <p id="workspace-status" class="subtle" role="status" aria-live="polite">You can enter a job ID directly or discover jobs already imported on this machine.</p>
+      <div id="readiness" class="readiness" hidden aria-label="Source configuration">
+        <div><span>NASA POWER live</span><strong id="ready-weather">—</strong></div>
+        <div><span>IUCN live</span><strong id="ready-iucn">—</strong></div>
+        <div><span>IUCN local snapshots</span><strong id="ready-iucn-local">—</strong></div>
+        <div><span>Protected Planet snapshots</span><strong id="ready-pp-local">—</strong></div>
+      </div>
+      <details><summary>Filter by whole-degree extent</summary><div class="extent">
+        <label>West<input id="west" type="number" step="1" min="-180" max="179" value="-180" required></label>
+        <label>South<input id="south" type="number" step="1" min="-90" max="89" value="-90" required></label>
+        <label>East<input id="east" type="number" step="1" min="-179" max="180" value="180" required></label>
+        <label>North<input id="north" type="number" step="1" min="-89" max="90" value="90" required></label>
+      </div></details>
+      <p class="subtle">Credentials stay in browser memory; no external map service is contacted.</p>
+    </form>
+    <div id="status" role="status" aria-live="polite">Load an imported job to begin.</div>
+    <section id="job-overview" class="stats" aria-label="Grid statistics">
+      <div><span>Job occurrence records</span><strong id="total">—</strong></div>
+      <div><span>Records in retained cells</span><strong id="retained">—</strong></div>
+      <div><span>Retained grid cells</span><strong id="cellcount">—</strong></div>
+      <div><span>Shown cells</span><strong id="shown">—</strong></div>
+    </section>
+    <section class="workspace">
+      <div class="map-panel" id="map-panel">
+        <div class="panelhead"><div><h2>Spatial distribution</h2><p id="map-subtitle">1° cells · WGS84 coordinates · Natural Earth coastlines</p></div><label class="metric">Color by<select id="metric">
+          <option value="records">Occurrence records</option>
+          <option value="observed_species_names">Observed species names</option>
+          <option value="records_per_1000_km2">Records / 1,000 km²</option>
+          <option value="dominant_dataset_share">Dominant dataset share</option>
+        </select></label></div>
+        <div class="map-actions">
+          <div class="view-switch" role="group" aria-label="Map view">
+            <button type="button" id="view-globe" aria-pressed="true">3D globe</button>
+            <button type="button" id="view-grid" aria-pressed="false">2D grid</button>
+          </div>
+          <label class="relief-control" id="relief-control"><input type="checkbox" id="relief" checked> 3D metric relief</label>
+        </div>
+        <div id="globe-wrap" class="globe-wrap">
+          <canvas id="globe" tabindex="0" role="img" aria-label="Interactive globe of coarse observation cells. Drag or use arrow keys to rotate; plus and minus to zoom; Home to focus data. The cell table is an accessible alternative."></canvas>
+          <div class="globe-tools" role="group" aria-label="Globe controls">
+            <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+            <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+            <button type="button" id="focus-data">Focus data</button>
+            <button type="button" id="reset-globe">Reset globe</button>
+          </div>
+        </div>
+        <canvas id="map" hidden role="img" aria-label="Whole-degree observation grid. Select a cell on the map or the table to see its aggregate statistics."></canvas>
+        <p id="globe-status" class="subtle" role="status" aria-live="polite">Initializing 3D globe…</p>
+        <div class="legend"><span id="legend-low">Low</span><div class="ramp"></div><span id="legend-high">High</span></div>
+        <p class="subtle map-note">Cells are retained only if they contain at least 10 records and 3 reported names. Unshown areas are not evidence of absence. Relief height represents the selected metric, not terrain elevation.</p>
+      </div>
+      <aside class="inspector"><h2>Cell detail</h2><p id="cellid" class="subtle">Select a visible grid cell.</p>
+        <dl><dt>Occurrence records</dt><dd id="cell-records">—</dd><dt>Distinct reported names</dt><dd id="cell-names">—</dd><dt>Contributing datasets</dt><dd id="cell-sources">—</dd><dt>Dominant dataset share</dt><dd id="cell-share">—</dd><dt>Full cell area</dt><dd id="cell-area">—</dd><dt>Records per 1,000 km²</dt><dd id="cell-density">—</dd></dl>
+        <p class="subtle">Source concentration can signal uneven reporting; it does not measure sampling effort.</p>
+        <h3>Source</h3><p id="doi" class="subtle">—</p><p id="scope" class="subtle">—</p><p class="subtle">Basemap: <a href="https://www.naturalearthdata.com/about/terms-of-use/" target="_blank" rel="noopener noreferrer">Natural Earth</a> (1:110m land).</p>
+      </aside>
+    </section>
+    <section class="evidence-panel" id="climate-panel" aria-labelledby="climate-title">
+      <div class="panelhead"><div><h2 id="climate-title">Weather context · NASA POWER</h2><p>Daily temperature, relative humidity and precipitation for the selected coarse cell and job dates.</p></div>
+      <button id="climate-run" type="button" disabled>Request weather context</button></div>
+      <p id="climate-status" class="subtle" role="status" aria-live="polite">Select a retained cell. The live request is opt-in and sends only its center and job dates to NASA POWER.</p>
+      <div id="climate-result" hidden>
+        <div class="coverage-stats climate-stats">
+          <div><span>Mean temperature (available days)</span><strong id="climate-temp">—</strong></div>
+          <div><span>Mean relative humidity (available days)</span><strong id="climate-humidity">—</strong></div>
+          <div><span>Precipitation total (complete period)</span><strong id="climate-rain">—</strong></div>
+        </div>
+        <p id="climate-source" class="subtle"></p>
+        <details><summary>Daily values and missing data</summary><div class="table-scroll"><table><thead><tr><th>Day (UTC)</th><th>Temperature (°C)</th><th>Humidity (%)</th><th>Precipitation (mm/day)</th></tr></thead><tbody id="climate-rows"></tbody></table></div></details>
+        <p class="subtle">Gridded weather at the cell center is not measured organism exposure, climate trend or ecological risk. Missing values are not zero.</p>
+      </div>
+    </section>
+    <section class="evidence-panel" aria-labelledby="evidence-title">
+      <div class="panelhead"><div><h2 id="evidence-title">Conservation evidence</h2><p>Request one latest global IUCN assessment for a species recorded in the loaded GBIF job.</p></div></div>
+      <form id="evidence-form" autocomplete="off">
+        <label>Exact reported species name<input id="evidence-species" maxlength="160" required placeholder="e.g. Pavo cristatus"></label>
+        <button type="submit" id="evidence-load" disabled>Look up assessment</button>
+      </form>
+      <p id="evidence-status" class="subtle" role="status" aria-live="polite">Load a grid first. This action makes a live IUCN request; results are not stored by GaiaNet.</p>
+      <dl id="evidence-result" hidden>
+        <dt>Matched name</dt><dd id="evidence-name">—</dd>
+        <dt>Global Red List category</dt><dd id="evidence-category">—</dd>
+        <dt>Job records for name</dt><dd id="evidence-records">—</dd>
+        <dt>Assessment / release</dt><dd id="evidence-release">—</dd>
+        <dt>Crosswalk</dt><dd id="evidence-crosswalk">—</dd>
+      </dl>
+      <p class="subtle">An exact-name candidate is not a verified taxonomic crosswalk. Assessments are global, not specific to an individual cell. No species-specific observation layer is disclosed.</p>
+    </section>
+    <section class="coverage-panel" aria-labelledby="coverage-title">
+      <div class="panelhead"><div><h2 id="coverage-title">Conservation boundary screening</h2><p>Compare the entire imported job with one authorized local Protected Planet polygon snapshot.</p></div></div>
+      <div class="coverage-controls">
+        <button id="coverage-refresh" type="button" disabled>Load local snapshots</button>
+        <label>Protected Planet snapshot<select id="coverage-batch" disabled><option value="">No snapshot selected</option></select></label>
+        <button id="coverage-run" type="button" disabled>Run screening</button>
+        <button id="coverage-demo" class="secondary-button" type="button" disabled>Try synthetic demo</button>
+      </div>
+      <p id="coverage-status" class="subtle" role="status" aria-live="polite">Load an imported job first. Real screening requires a permitted local polygon snapshot.</p>
+      <div id="coverage-result" hidden>
+        <p id="coverage-mode" class="coverage-mode"></p>
+        <div class="coverage-stats">
+          <div><span>Evaluated records</span><strong id="coverage-evaluated">—</strong></div>
+          <div><span>Matched a usable polygon</span><strong id="coverage-matched">—</strong></div>
+          <div><span>Matched share</span><strong id="coverage-share">—</strong></div>
+          <div><span>Not evaluated</span><strong id="coverage-skipped">—</strong></div>
+        </div>
+        <div class="coverage-breakdown">
+          <div><span>PA match only</span><strong id="coverage-pa">—</strong></div>
+          <div><span>OECM match only</span><strong id="coverage-oecm">—</strong></div>
+          <div><span>Both PA and OECM</span><strong id="coverage-both">—</strong></div>
+          <div><span>No usable polygon match</span><strong id="coverage-unknown">—</strong></div>
+        </div>
+        <p id="coverage-source" class="subtle"></p>
+        <p id="coverage-quality" class="subtle"></p>
+        <p class="subtle">A non-match does not establish an unprotected location. Snapshot completeness, geometry exclusions, reporting bias and coordinate uncertainty affect these counts. The current atlas shows no restricted polygon boundaries.</p>
+      </div>
+    </section>
+    <section class="evidence-panel" id="risk-panel" aria-labelledby="risk-title">
+      <div class="panelhead"><div><h2 id="risk-title">Biodiversity evidence screening</h2><p>Review taxonomic data quality and screen reported names against a permitted local IUCN snapshot.</p></div><button id="quality-run" type="button" disabled>Review data quality</button></div>
+      <p id="quality-status" role="status" aria-live="polite" class="subtle">Load a job to review its evidence readiness.</p>
+      <div id="quality-result" hidden>
+        <div class="coverage-stats">
+          <div><span>Reported names</span><strong id="quality-names">—</strong></div>
+          <div><span>Eligible name/key candidates</span><strong id="quality-candidates">—</strong></div>
+          <div><span>Records without reported name</span><strong id="quality-unnamed">—</strong></div>
+          <div><span>Dominant dataset share</span><strong id="quality-share">—</strong></div>
+        </div>
+        <p id="quality-detail" class="subtle"></p>
+      </div>
+      <div class="risk-controls">
+        <button id="risk-refresh" type="button" disabled>Load IUCN snapshots</button>
+        <label>Authorized IUCN snapshot<select id="risk-batch" disabled><option value="">No snapshot selected</option></select></label>
+        <button id="risk-run" type="button" disabled>Screen reported names</button>
+      </div>
+      <p id="risk-status" class="subtle" role="status" aria-live="polite">Requires permitted local IUCN data. There are no bulk live lookups.</p>
+      <div id="risk-result" hidden>
+        <div class="coverage-stats">
+          <div><span>Exact-name candidates matched</span><strong id="risk-matched">—</strong></div>
+          <div><span>CR / EN / VU candidates</span><strong id="risk-threatened">—</strong></div>
+          <div><span>Unmatched / ambiguous names</span><strong id="risk-unknown">—</strong></div>
+          <div><span>Ineligible reported names</span><strong id="risk-ineligible">—</strong></div>
+        </div>
+        <div class="table-scroll"><table><thead><tr><th>Global Red List category</th><th>Matched reported names</th><th>Associated job records</th></tr></thead><tbody id="risk-rows"></tbody></table></div>
+        <p id="risk-source" class="subtle"></p>
+      </div>
+      <p class="subtle">Exact-name candidates are not verified taxonomic concepts. Global categories do not measure local risk, population or conservation effectiveness. Unmatched names are not low-risk names.</p>
+    </section>
+    <section class="evidence-panel" id="report-panel" aria-labelledby="report-title">
+      <div class="panelhead"><div><h2 id="report-title">Research report</h2><p>Generate an internal whole-job report with citation, provenance, taxonomic quality and spatial retention.</p></div><button id="report-preview" type="button" disabled>Generate report</button></div>
+      <p id="report-status" class="subtle" role="status" aria-live="polite">Load an imported job. Downloadable reports exclude external reference and weather results.</p>
+      <div id="report-result" hidden>
+        <div class="report-actions">
+          <button id="report-md" type="button" class="secondary-button">Download Markdown</button>
+          <button id="report-json" type="button" class="secondary-button">Download JSON</button>
+        </div>
+        <pre id="report-text" tabindex="0" aria-label="Research report preview"></pre>
+      </div>
+    </section>
+    <section class="table-panel"><div class="panelhead"><div><h2>Retained cells</h2><p>Sorted by occurrence records</p></div><button type="button" id="more" disabled>Load more cells</button></div>
+      <div class="table-scroll"><table><thead><tr><th>Cell (west, south)</th><th>Records</th><th>Reported names</th><th>Datasets</th><th>Dominant share</th></tr></thead><tbody id="rows"><tr><td colspan="5">No grid loaded.</td></tr></tbody></table></div>
+    </section>
+    <footer>Observation counts are not population estimates. Reported names are not verified taxonomic concepts. The internal grid does not establish species ranges, national protected-area coverage or anonymity.</footer>
+  </main>
+</body>
+</html>

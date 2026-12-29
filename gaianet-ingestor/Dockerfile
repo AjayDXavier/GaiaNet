@@ -1,22 +1,11 @@
-FROM python:3.9-slim
-
-# Create working directory
+# Build from the repository root: docker build -f gaianet-ingestor/Dockerfile .
+FROM python:3.12-slim
 WORKDIR /app
-
-# Copy requirements
-COPY requirements.txt .
-
-# Install dependencies
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Copy the rest of your app
-COPY . .
-
-# Cloud Run uses $PORT
-ENV PORT=8080
-
-# Expose port (optional for Cloud Run but useful locally)
+COPY backend/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --create-home gaianet && mkdir /app/data && chown gaianet /app/data
+COPY backend/gaianet ./gaianet
+COPY gaianet-ingestor/main.py ./main.py
+USER gaianet
+ENV PORT=8080 GAIANET_DATA_DIR=/app/data PYTHONUNBUFFERED=1
 EXPOSE 8080
-
-# Run Flask app
-CMD ["python", "main.py"]
+CMD ["sh", "-c", "exec uvicorn main:create_app --factory --host 0.0.0.0 --port ${PORT}"]
