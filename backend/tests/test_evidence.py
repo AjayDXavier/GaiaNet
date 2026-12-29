@@ -147,6 +147,50 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(client.get(self.url + "/species", headers=HEADER).status_code, 503)
         self.iucn.lookup.assert_not_called()
 
+    def test_candidate_imports_exact_job_scope_and_pagination(self):
+        second = create_job(self.store, [row(1, "Example species", "990")],
+                            key="candidate-other", query={**QUERY, "start_date": "2025-10-01"})
+        create_job(self.store, [row(1, "Another species", "101")],
+                   key="candidate-unrelated", query={**QUERY, "start_date": "2025-09-01"})
+        create_job(self.store, [], key="candidate-pending",
+                   query={**QUERY, "start_date": "2025-08-01"}, complete=False)
+        url = "/v1/research/species-candidate"
+        def lookup(name, **params):
+            return self.client.post(url, headers=HEADER, json={"scientific_name": name}, params=params)
+        first = lookup("EXAMPLE SPECIES", limit=1)
+        self.assertEqual(first.status_code, 200, first.text)
+        body = first.json()
+        self.assertEqual(body["scientific_name"], "Example species")
+        self.assertEqual(body["total_matching_jobs"], 2)
+        self.assertEqual(body["next_offset"], 1)
+        page2 = lookup("Example species", limit=1, offset=1).json()
+        self.assertIsNone(page2["next_offset"])
+        matches = {item["gbif"]["id"]: item for item in body["matches"] + page2["matches"]}
+        self.assertEqual(set(matches), {self.job, second})
+        self.assertEqual(matches[self.job]["species"]["records"], 2)
+        self.assertEqual(matches[second]["species"]["gbif_species_key"], "990")
+        self.assertEqual(matches[self.job]["gbif"]["doi"], "10.test/fixture")
+        self.assertEqual(first.headers["Cache-Control"], "no-store")
+        for term in ("latitude", "longitude", "geometry", "gbif_id", "download_link", "fingerprint"):
+            self.assertNotIn(term, first.text)
+        self.assertEqual(lookup("Absent species").json()["matches"], [])
+        self.assertEqual(lookup("Conflicting species").json()["matches"][0]["species"]["reconciliation_status"], "conflicting_keys")
+        self.assertEqual(lookup("Other species").json()["matches"][0]["species"]["reconciliation_status"], "conflicting_names")
+        self.assertEqual(lookup("Missing species").json()["matches"][0]["species"]["reconciliation_status"], "missing_keys")
+        self.iucn.lookup.assert_not_called()
+
+    def test_candidate_guard_and_independent_iucn(self):
+        url = "/v1/research/species-candidate"
+        name = {"scientific_name": "Absent species"}
+        self.assertEqual(self.client.post(url, json=name).status_code, 401)
+        self.assertEqual(self.client.post(url, headers=HEADER, json={"scientific_name": "bad name extra"}).status_code, 422)
+        self.assertEqual(self.client.post(url, headers=HEADER, json=name, params={"limit":101}).status_code, 422)
+        self.assertEqual(self.client.post(url, headers=HEADER, json=name).json()["total_matching_jobs"], 0)
+        self.iucn.lookup.assert_not_called()
+        response = self.client.post("/v1/reference/iucn/live-lookup", headers=HEADER, json=name)
+        self.assertEqual(response.status_code, 200)
+        self.iucn.lookup.assert_called_once_with("Absent species")
+
     def test_legacy_database_is_additive_and_export_unchanged(self):
         path = self.path / "legacy.sqlite3"
         with sqlite3.connect(path) as db:

@@ -15,7 +15,7 @@ These are credits for the original project, not a claim of co-authorship of late
 - [Research workspace documentation](docs/RESEARCH_WORKSPACE.md)
 - [Acceptance checklist](docs/VERIFY_1_0.md)
 
-The research atlas uses FastAPI, HTML/CSS, JavaScript and WebGL. The original Streamlit AI dashboard remains available, with an explicit link to the local atlas. The original hackathon documentation follows for historical context; experimental forecasts and simulated analysis are not validated scientific results.
+The research atlas uses FastAPI, HTML/CSS, JavaScript and WebGL. The original Streamlit AI dashboard remains available, with an explicit scientific-name candidate handoff to the local atlas. Candidate names can be searched across existing imported GBIF jobs or checked against a separately requested global IUCN assessment; the atlas remains an all-taxa job-level visualization. The original hackathon documentation follows for historical context; experimental forecasts and simulated analysis are not validated scientific results.
 
 ---
 

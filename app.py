@@ -5,6 +5,7 @@ import hashlib
 import re
 from datetime import datetime
 from typing import List, Dict
+from urllib.parse import urlencode
 
 import streamlit as st
 st.set_page_config(page_title="GaiaNet — Gemini Hybrid Mode", layout="wide")
@@ -239,6 +240,20 @@ def image_to_bytes(img):
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
     return buf.getvalue()
+
+
+def atlas_candidate_url(value):
+    # Only a canonical binomial is handed off, not keys, confidence, image,
+    # notes, coordinates or model output. The fragment is not sent to FastAPI.
+    if not isinstance(value, str):
+        return None
+    parts = value.split()
+    if len(parts) != 2 or not all(re.fullmatch(r"[A-Za-z][A-Za-z-]{0,79}", part) for part in parts):
+        return None
+    name = f"{parts[0].capitalize()} {parts[1].lower()}"
+    if len(name) > 160:
+        return None
+    return "http://127.0.0.1:8000/research/atlas#" + urlencode({"candidate": name})
 
 
 def safe_json_parse(text):
@@ -582,6 +597,13 @@ with tabs[1]:
                 st.write("Habitat:", parsed.get("habitat_type") or "Unreported")
                 st.write("Notes:", parsed.get("observations") or "Unreported")
                 st.caption("Model output is exploratory. Confirm the taxon independently before research use.")
+                atlas_url = atlas_candidate_url(species.get("scientific_name"))
+                if atlas_url:
+                    st.link_button("Explore candidate in research atlas", atlas_url, use_container_width=True)
+                    st.caption("Only the suggested scientific name is passed. Enter the atlas operator token there, then explicitly search local imports or request global IUCN evidence.")
+                else:
+                    st.caption("A canonical scientific binomial is needed to hand this candidate to the research atlas.")
+
                 if history_csv and GEMINI_READY and st.button("Run optional exploratory analyses"):
                     try:
                         df = pd.read_csv(history_csv, parse_dates=["date"])

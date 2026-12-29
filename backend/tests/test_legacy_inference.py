@@ -2,6 +2,7 @@
 import ast
 import json
 import re
+from urllib.parse import urlencode, urlsplit, parse_qs
 from pathlib import Path
 import unittest
 from unittest.mock import Mock, MagicMock
@@ -15,11 +16,11 @@ class LegacyInferenceTests(unittest.TestCase):
         self.tree = ast.parse(source)
         names = {"model_failure", "clip_species_analysis", "safe_model_request",
                  "model_error_message", "available_generation_models",
-                 "generate_gemini_json", "safe_json_parse", "list_gemini_models"}
+                 "generate_gemini_json", "safe_json_parse", "list_gemini_models", "atlas_candidate_url"}
         functions = [item for item in self.tree.body
                      if isinstance(item, ast.FunctionDef) and item.name in names]
         self.scope = {'HAS_GEMINI': False, 're': re, 'json': json,
-                      'TRANSPORT_ERRORS': (TimeoutError, OSError)}
+                      'TRANSPORT_ERRORS': (TimeoutError, OSError), 'urlencode': urlencode}
         exec(compile(ast.Module(body=functions, type_ignores=[]), "legacy_functions", "exec"),
              self.scope)
 
@@ -118,6 +119,16 @@ class LegacyInferenceTests(unittest.TestCase):
             result = self.scope["generate_gemini_json"]("prompt")
             self.assertIsNone(result["parsed"])
             self.assertTrue(result["error"])
+
+    def test_atlas_handoff_contains_only_valid_candidate_fragment(self):
+        url = urlsplit(self.scope["atlas_candidate_url"]("  URSUS ARCTOS "))
+        self.assertEqual(url.scheme, "http")
+        self.assertEqual(url.netloc, "127.0.0.1:8000")
+        self.assertEqual(url.path, "/research/atlas")
+        self.assertEqual(url.query, "")
+        self.assertEqual(parse_qs(url.fragment), {"candidate": ["Ursus arctos"]})
+        for invalid in ("Grizzly", "Ursus arctos horribilis", "Ursus arctos&token=secret", None, {}):
+            self.assertIsNone(self.scope["atlas_candidate_url"](invalid))
 
 if __name__=="__main__":
     unittest.main()

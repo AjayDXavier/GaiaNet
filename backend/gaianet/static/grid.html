@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/research/assets/grid.css">
   <script defer src="/research/assets/globe.js"></script>
   <script defer src="/research/assets/grid.js"></script>
+  <script defer src="/research/assets/candidate.js"></script>
 </head>
 <body>
   <header><div class="brand"><span class="mark" aria-hidden="true">✳</span> GaiaNet<span class="version"> / Research workspace</span></div><div class="header-actions"><span class="quiet">Local research · v1.0</span><button id="clear-session" type="button">Clear session</button></div></header>
@@ -17,7 +18,7 @@
       <a href="/docs">API documentation ↗</a>
     </section>
     <nav class="section-nav" aria-label="Research workspace sections">
-      <a href="#controls">Job</a><a href="#map-panel">Atlas</a><a href="#climate-panel">Weather</a><a href="#evidence-title">IUCN evidence</a><a href="#coverage-title">Boundaries</a><a href="#risk-panel">Screening</a><a href="#report-panel">Report</a>
+      <a href="#controls">Job</a><a href="#candidate-panel">Species candidate</a><a href="#map-panel">Atlas</a><a href="#climate-panel">Weather</a><a href="#evidence-title">IUCN evidence</a><a href="#coverage-title">Boundaries</a><a href="#risk-panel">Screening</a><a href="#report-panel">Report</a>
     </nav>
     <form id="controls" autocomplete="off">
       <div class="fields">
@@ -45,6 +46,35 @@
       </div></details>
       <p class="subtle">Credentials stay in browser memory; no external map service is contacted.</p>
     </form>
+    <section id="candidate-panel" class="evidence-panel" aria-labelledby="candidate-title">
+      <div class="panelhead"><div><h2 id="candidate-title">Species candidate research</h2><p>Bring an image-identification candidate into the atlas, or enter a scientific name directly.</p></div>
+      <a href="http://127.0.0.1:8501/" rel="noreferrer">Photo identification ↗</a></div>
+      <p id="candidate-handoff" class="subtle" hidden>Candidate received from the dashboard link. Review the name before requesting evidence; it is not a verified identification.</p>
+      <form id="candidate-form" autocomplete="off">
+        <label>Scientific binomial<input id="candidate-name" maxlength="160" required placeholder="e.g. Ursus arctos"></label>
+        <button id="candidate-search" type="submit">Find matching imports</button>
+        <button id="candidate-iucn" class="secondary-button" type="button">Look up global IUCN</button>
+      </form>
+      <div class="candidate-evidence">
+        <div class="candidate-block">
+          <h3>Local GBIF imports</h3>
+          <p id="candidate-local-status" class="subtle" role="status" aria-live="polite">Enter your operator token above. No new GBIF download will be requested.</p>
+          <div id="candidate-local-result" hidden>
+            <div class="table-scroll"><table><thead><tr><th>Imported job</th><th>Exact-name records</th><th>Reconciliation</th><th>Atlas</th></tr></thead><tbody id="candidate-rows"></tbody></table></div>
+            <button id="candidate-more" class="secondary-button" type="button" hidden>More matching jobs</button>
+          </div>
+        </div>
+        <div class="candidate-block">
+          <h3>Global conservation assessment</h3>
+          <p id="candidate-iucn-status" class="subtle" role="status" aria-live="polite">Optional live IUCN lookup. No imported job is required; only the entered name is sent to IUCN.</p>
+          <div id="candidate-iucn-result" hidden>
+            <dl><dt>Scientific name</dt><dd id="candidate-iucn-name">—</dd><dt>Global category</dt><dd id="candidate-iucn-category">—</dd><dt>Assessment year / release</dt><dd id="candidate-iucn-release">—</dd><dt>Match status</dt><dd id="candidate-iucn-match">—</dd></dl>
+            <p id="candidate-iucn-source" class="subtle"></p>
+          </div>
+        </div>
+      </div>
+      <p class="subtle">An exact-name match is not photo or taxonomic verification. Missing records do not imply absence. Job counts are not abundance and must not be summed across downloads. The globe shows the selected whole-job all-taxa grid, not the candidate's range or individual sightings.</p>
+    </section>
     <div id="status" role="status" aria-live="polite">Load an imported job to begin.</div>
     <section id="job-overview" class="stats" aria-label="Grid statistics">
       <div><span>Job occurrence records</span><strong id="total">—</strong></div>

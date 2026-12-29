@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .evidence import inventory, iucn_evidence
+from .evidence import candidate_imports, inventory, iucn_evidence
 from .climate import ClimateError, ClimateQuery, PowerClient, climate_context
 from .coverage import CoverageError, CoverageQuery, coverage, synthetic_demo
 from .gbif import GBIFClient, GBIFError, define_gbif_query_predicate
@@ -183,6 +183,11 @@ def create_app(settings: Settings | None = None, client: GBIFClient | None = Non
     def protected_lookup(query: SiteQuery):
         require_reference_live()
         return protected.lookup(query.site_id)
+
+    @app.post("/v1/research/species-candidate", dependencies=[Depends(reference_operator)])
+    def research_candidate(query: SpeciesQuery, limit: int = Query(25, ge=1, le=100),
+                           offset: int = Query(0, ge=0, le=100000)):
+        return candidate_imports(store, query.scientific_name, limit, offset)
 
     @app.get("/v1/research/jobs/{job_id}/species", dependencies=[Depends(reference_operator)])
     def research_species(job_id: str, limit: int = Query(25, ge=1, le=100),

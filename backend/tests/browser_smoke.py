@@ -35,8 +35,12 @@ def smoke():
             ["Example alpha","1001","EN","1","true","2025"],
             ["Example beta","1002","LC","1","true","2025"]]),IUCN_MANIFEST,authorized_storage=True)
         iucn=Mock()
-        iucn.lookup.return_value={"match_status":"matched","assessment":{"category_code":"EN","year_published":2025},
-                                  "release":"2026-1","citation":"Synthetic assessment fixture"}
+        iucn.lookup.side_effect=lambda scientific_name: (
+            {"match_status":"matched","assessment":{"category_code":"EN","year_published":2025},
+             "scientific_name":scientific_name,"release":"2026-1","citation":"Synthetic assessment fixture"}
+            if scientific_name=="Example alpha" else
+            {"match_status":"not_found","assessment":None,"scientific_name":scientific_name,
+             "release":"2026-1","citation":"Synthetic assessment fixture"})
         power=PowerClient(httpx.MockTransport(lambda r:httpx.Response(200,json=payload())),interval=0)
         cfg=Settings(root,operator_token="browser-fixture",reference_access_enabled=True,
                      reference_live_enabled=True,climate_live_enabled=True,iucn_token="fake-test-token")
@@ -56,7 +60,33 @@ def smoke():
                     args=["--no-sandbox","--enable-webgl","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"])
                 page=browser.new_page(viewport={"width":1440,"height":1000},accept_downloads=True)
                 errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
-                page.goto(url);page.locator("#token").fill("browser-fixture")
+                page.goto(url+"#candidate=Example+alpha")
+                expect(page.locator("#candidate-name")).to_have_value("Example alpha")
+                expect(page.locator("#candidate-handoff")).to_be_visible()
+                assert "Example" not in page.url
+                page.locator("#candidate-search").click()
+                expect(page.locator("#candidate-local-status")).to_contain_text("operator token")
+                page.locator("#token").fill("browser-fixture")
+                # Separate job discovery from global IUCN; no automatic lookup.
+                iucn.lookup.assert_not_called()
+                page.locator("#candidate-search").click()
+                expect(page.locator("#candidate-local-status")).to_contain_text("1 of 1 matching imports")
+                iucn.lookup.assert_not_called()
+                page.locator("#candidate-iucn").click()
+                expect(page.locator("#candidate-iucn-category")).to_have_text("EN")
+                page.locator("#candidate-rows button").click()
+                expect(page.locator("#total")).to_have_text("12")
+                expect(page.locator("#evidence-species")).to_have_value("Example alpha")
+                page.locator("#candidate-name").fill("Absent species")
+                expect(page.locator("#candidate-iucn-result")).to_be_hidden()
+                page.locator("#candidate-search").click()
+                expect(page.locator("#candidate-local-status")).to_contain_text("No imported job")
+                page.locator("#candidate-iucn").click()
+                expect(page.locator("#candidate-iucn-category")).to_have_text("No matched category")
+                page.locator("#token").fill("different-token")
+                expect(page.locator("#candidate-iucn-result")).to_be_hidden()
+                expect(page.locator("#candidate-local-result")).to_be_hidden()
+                page.locator("#token").fill("browser-fixture")
                 page.locator("#discover-jobs").click()
                 expect(page.locator("#workspace-status")).to_contain_text("1 of 1 imported jobs")
                 page.locator("#job-picker").select_option(job);page.locator("#load").click()
@@ -96,6 +126,7 @@ def smoke():
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),"Mobile page overflow"
                 page.locator("#clear-session").click();expect(page.locator("#token")).to_have_value("")
                 expect(page.locator("#job")).to_have_value("");expect(page.locator("#total")).to_have_text("—")
+                expect(page.locator("#candidate-name")).to_have_value("")
                 assert not errors,errors
                 browser.close()
                 print("Browser smoke passed (workspace, atlas, weather, IUCN, v0.6 demo and mock local snapshot, risk, reports, mobile, session clear)")
