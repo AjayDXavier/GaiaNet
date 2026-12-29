@@ -2,6 +2,7 @@ import os
 import io
 import json
 import hashlib
+import re
 from datetime import datetime
 from typing import List, Dict
 
@@ -107,10 +108,64 @@ h1, h2, h3, h4, h5, h6 {
 
 # Gemini SDK import
 try:
-    import google.generativeai as genai
+    from google import genai
+    from google.genai import types
     HAS_GEMINI = True
 except Exception:
     HAS_GEMINI = False
+
+
+# SDK versions may use either HTTPX or HTTPX2 as their transport.
+TRANSPORT_ERRORS = (TimeoutError, OSError)
+try:
+    from httpx import RequestError as HttpxRequestError
+    TRANSPORT_ERRORS += (HttpxRequestError,)
+except ImportError:
+    pass
+try:
+    from httpx2 import RequestError as Httpx2RequestError
+    TRANSPORT_ERRORS += (Httpx2RequestError,)
+except ImportError:
+    pass
+
+
+def model_error_message(exc):
+    # Never render provider exception text: it may disclose credentials or URLs.
+    code = getattr(exc, "code", None)
+    if (isinstance(code, int) or isinstance(code, str)) and str(code).isdigit():
+        code = int(code)
+    else:
+        code = None
+    if code in (401, 403):
+        return f"Gemini HTTP {code}: authentication or access denied. Verify your Gemini API key and project permissions locally."
+    if code == 400:
+        return "Gemini HTTP 400: request rejected. Verify the API key, model ID and supported input/output formats."
+    if code == 404:
+        return "Gemini HTTP 404: model or endpoint not found. Check Gemini access and select an available model."
+    if code == 429:
+        return "Gemini HTTP 429: quota or rate limit reached. Check your project's usage, quota and billing settings."
+    if code is not None and 500 <= code <= 599:
+        return f"Gemini HTTP {code}: provider service error. Try again later."
+    if isinstance(exc, TRANSPORT_ERRORS):
+        return "Gemini connection failed. Check local internet access, proxy and provider availability."
+    return "Gemini request failed before a usable response was received. Check local SDK installation and configuration."
+
+
+def list_gemini_models(api_key):
+    # Listing is metadata only, never sends the user's image or requests inference.
+    with genai.Client(api_key=api_key, vertexai=False) as client:
+        return available_generation_models(client.models.list())
+
+
+def available_generation_models(models):
+    names = set()
+    for model in models:
+        name = (getattr(model, "name", None) or "").removeprefix("models/")
+        actions = getattr(model, "supported_actions", None) or []
+        if (re.fullmatch(r"gemini-[a-zA-Z0-9_.-]{1,120}", name)
+                and any(str(action).lower() == "generatecontent" for action in actions)):
+            names.add(name)
+    return sorted(names)
 
 
 # =========================================================
@@ -132,19 +187,49 @@ st.sidebar.caption("Start the GaiaNet backend locally first. Enter the operator 
 st.sidebar.header("Configuration")
 
 api_key = st.sidebar.text_input("Gemini API Key", type="password")
+GEMINI_KEY = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+# Keep catalog and result state isolated between credentials. Never display or
+# persist the key or include it in logs.
+gemini_scope = hashlib.sha256(GEMINI_KEY.encode()).hexdigest() if GEMINI_KEY else None
+if st.session_state.get("gemini_scope") != gemini_scope:
+    for field in ("gemini_catalog", "gemini_catalog_error", "gemini_model_choice"):
+        st.session_state.pop(field, None)
+    st.session_state["gemini_scope"] = gemini_scope
 
-GEMINI_KEY = api_key or os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GAIANET_GEMINI_MODEL", "gemini-2.5-pro")
-GEMINI_READY = False
-if HAS_GEMINI and GEMINI_KEY:
-    try:
-        genai.configure(api_key=GEMINI_KEY)
-        GEMINI_READY = True
-        st.sidebar.success("Gemini configured")
-    except Exception:
-        st.sidebar.warning("Gemini configuration failed. Check your local API settings.")
+if not HAS_GEMINI:
+    st.sidebar.warning("Google GenAI SDK unavailable. Install requirements-legacy.txt and restart.")
+elif GEMINI_KEY:
+    st.sidebar.caption("Key configured locally; access and quota are not yet verified.")
 else:
-    st.sidebar.info("Gemini is not configured. CLIP is optional and loads only when requested.")
+    st.sidebar.info("Enter a Gemini API key to access cloud identification. CLIP is optional.")
+
+if st.sidebar.button("Check Gemini access", disabled=not (HAS_GEMINI and GEMINI_KEY)):
+    st.session_state.pop("gemini_catalog", None)
+    st.session_state.pop("gemini_catalog_error", None)
+    st.session_state.pop("gemini_model_choice", None)
+    try:
+        with st.spinner("Checking available Gemini models..."):
+            st.session_state["gemini_catalog"] = list_gemini_models(GEMINI_KEY)
+    except Exception as exc:
+        st.session_state["gemini_catalog_error"] = model_error_message(exc)
+
+if st.session_state.get("gemini_catalog_error"):
+    st.sidebar.warning(st.session_state["gemini_catalog_error"])
+catalog = st.session_state.get("gemini_catalog")
+if catalog:
+    st.sidebar.success(f"Model listing succeeded: {len(catalog)} generateContent models.")
+    default_model = os.getenv("GAIANET_GEMINI_MODEL", "").strip().removeprefix("models/")
+    GEMINI_MODEL = st.sidebar.selectbox("Gemini model", catalog,
+        index=catalog.index(default_model) if default_model in catalog else None,
+        placeholder="Choose a model", key="gemini_model_choice") or ""
+    st.sidebar.caption("Listing does not verify inference quota or image/JSON support. Choose a multimodal text-output model.")
+else:
+    if catalog == []:
+        st.sidebar.warning("No Gemini generateContent models were listed for this key.")
+    GEMINI_MODEL = st.sidebar.text_input("Gemini model ID (optional manual override)",
+        value=os.getenv("GAIANET_GEMINI_MODEL", "").strip(),
+        placeholder="Check access to discover models").strip().removeprefix("models/")
+GEMINI_READY = bool(HAS_GEMINI and GEMINI_KEY and GEMINI_MODEL)
 
 
 # =========================================================
@@ -209,8 +294,29 @@ def safe_model_request(fn, *args):
         if not isinstance(result, dict):
             return model_failure("The model returned an unexpected response.")
         return result
-    except Exception:
-        return model_failure("The model request failed. Check your API key, model access, and connectivity locally.")
+    except Exception as exc:
+        return model_failure(model_error_message(exc))
+
+
+def generate_gemini_json(prompt, image_bytes=None):
+    if not GEMINI_READY:
+        return model_failure("Configure your Gemini API key and choose a model in the sidebar.")
+    contents = prompt
+    if image_bytes is not None:
+        contents = [prompt, types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg")]
+    with genai.Client(api_key=GEMINI_KEY, vertexai=False) as client:
+        result = client.models.generate_content(
+            model=GEMINI_MODEL, contents=contents,
+            config=types.GenerateContentConfig(temperature=0.1, top_p=0.9,
+                                               response_mime_type="application/json"),
+        )
+    raw = result.text
+    if not raw:
+        return model_failure("Gemini returned no text. The response may have been blocked or the selected model may not support this request.")
+    parsed = safe_json_parse(raw)
+    if not isinstance(parsed, dict):
+        return model_failure("Gemini did not return a usable JSON object. Choose a compatible text-output model.")
+    return {"raw": raw, "parsed": parsed}
 
 
 # =========================================================
@@ -236,22 +342,7 @@ You are a wildlife biologist. Analyze the image and return ONLY JSON in this str
 }
 """
 
-    model = genai.GenerativeModel(
-        GEMINI_MODEL,
-        generation_config={
-            "temperature": 0.1,
-            "top_p": 0.9
-        }
-    )
-
-    result = model.generate_content(
-        [
-            prompt,
-            {"mime_type": "image/jpeg", "data": image_bytes}
-        ]
-    )
-
-    return {"raw": result.text, "parsed": safe_json_parse(result.text)}
+    return generate_gemini_json(prompt, image_bytes)
 
 
 # ---------- Population Forecast ----------
@@ -281,16 +372,7 @@ Return ONLY JSON:
     prompt = prompt.replace("NAME_HERE", species_name)
     prompt = prompt.replace("CSV_DATA_HERE", csv_data)
 
-    model = genai.GenerativeModel(
-        GEMINI_MODEL,
-        generation_config={
-            "temperature": 0.1,
-            "top_p": 0.9
-        }
-    )
-
-    result = model.generate_content(prompt)
-    return {"raw": result.text, "parsed": safe_json_parse(result.text)}
+    return generate_gemini_json(prompt)
 
 
 # ---------- Ecosystem Modeling ----------
@@ -331,16 +413,7 @@ Return ONLY JSON:
     prompt = prompt.replace("CONTEXT_INFO", context)
     prompt = prompt.replace("FSP", first_species)
 
-    model = genai.GenerativeModel(
-        GEMINI_MODEL,
-        generation_config={
-            "temperature": 0.1,
-            "top_p": 0.9
-        }
-    )
-
-    result = model.generate_content(prompt)
-    return {"raw": result.text, "parsed": safe_json_parse(result.text)}
+    return generate_gemini_json(prompt)
 
 
 # ---------- Recommendations ----------
@@ -372,16 +445,7 @@ Return ONLY JSON:
     prompt = prompt.replace("SPECIES_STATUS", status)
     prompt = prompt.replace("ECO_SUMMARY", eco_json)
 
-    model = genai.GenerativeModel(
-        GEMINI_MODEL,
-        generation_config={
-            "temperature": 0.1,
-            "top_p": 0.9
-        }
-    )
-
-    result = model.generate_content(prompt)
-    return {"raw": result.text, "parsed": safe_json_parse(result.text)}
+    return generate_gemini_json(prompt)
 
 
 # =========================================================
@@ -400,7 +464,7 @@ with tabs[0]:
     <div class='card'>
     <h3>What is GaiaNet?</h3>
     <p style='font-size:17px;'>
-    GaiaNet is an AI-powered biodiversity monitoring platform built using Google Gemini 2.5 Pro.
+    GaiaNet is an AI-powered biodiversity monitoring platform built using Google Gemini.
     It helps conservationists, researchers, and policymakers understand ecosystem conditions
     through intelligent analysis of wildlife images and ecological data.
     </p>
@@ -457,7 +521,7 @@ with tabs[1]:
         uploaded = st.file_uploader("📤 Upload wildlife image", type=["jpg", "jpeg", "png"])
         history_csv = st.file_uploader("📊 Optional: Population History CSV", type=["csv"])
         method = st.radio("Identification method", ["Gemini (cloud)", "CLIP (local)"],
-                          index=0 if GEMINI_READY else 1)
+                          index=0 if HAS_GEMINI and GEMINI_KEY else 1)
         if method == "CLIP (local)":
             st.caption("Optional local model: first use may download model weights. Results rank candidate labels, not verified species.")
             label_text = st.text_input("Candidate labels (comma separated)", "bear, lion, tiger, wolf, elephant, deer, bird, dog, cat, reptile, insect, other")
@@ -469,7 +533,8 @@ with tabs[1]:
     with colB:
         if uploaded:
             image_data = uploaded.getvalue()
-            selection = (hashlib.sha256(image_data).hexdigest(), method, label_text)
+            selection = (hashlib.sha256(image_data).hexdigest(), method, label_text,
+                         gemini_scope, GEMINI_MODEL)
             if st.session_state.get("identification_selection") != selection:
                 for key in ("analysis", "forecast", "ecosystem", "recs", "history"):
                     st.session_state.pop(key, None)
@@ -490,7 +555,7 @@ with tabs[1]:
                     st.session_state.pop(key, None)
                 if method == "Gemini (cloud)":
                     if not GEMINI_READY:
-                        analysis = model_failure("Configure a Gemini API key in the sidebar first.")
+                        analysis = model_failure("Configure a Gemini API key and choose a model in the sidebar first.")
                     else:
                         with st.spinner("Analyzing image with Gemini..."):
                             analysis = safe_model_request(gemini_species_analysis, image_to_bytes(img))

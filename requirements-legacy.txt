@@ -1,5 +1,5 @@
 streamlit>=1.36,<2
-google-generativeai
+google-genai>=1
 Pillow
 pandas
 matplotlib

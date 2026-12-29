@@ -63,12 +63,12 @@ GBIF download is required. The local app version remains 1.0.0.
 From the root of the integration checkout:
 
 ```powershell
-python -m venv .venv-legacy
+py -m venv .venv-legacy
 .\.venv-legacy\Scripts\python.exe -m pip install -r requirements-legacy.txt
 .\.venv-legacy\Scripts\python.exe -m streamlit run app.py
 ```
 
-The legacy AI panel retains its model configuration. Gemini and CLIP are selected explicitly before running image identification. The core dashboard does not import PyTorch or Transformers at startup. Optional local CLIP dependencies are in `requirements-clip.txt`; install/use them only in an approved compatible environment. If Windows Application Control blocks a native library, leave system protection enabled and use the other dashboard features. Gemini sends an image externally only on request. A CLIP label ranking is not verified species identification.
+The legacy AI panel uses the maintained Google GenAI SDK. Enter a Gemini Developer API key (not an atlas operator token or an IUCN key), click **Check Gemini access**, then choose a listed multimodal text-output model. Listing verifies metadata access only; inference quota and image/JSON compatibility still require a successful explicit identification request. A manual model ID or GAIANET_GEMINI_MODEL is supported if listing is unavailable. The app reports sanitized failure categories without printing provider exception details. Gemini and CLIP are selected explicitly before running image identification. The core dashboard does not import PyTorch or Transformers at startup. Optional local CLIP dependencies are in `requirements-clip.txt`; install/use them only in an approved compatible environment. If Windows Application Control blocks a native library, leave system protection enabled and use the other dashboard features. Gemini sends an image externally only on request. A CLIP label ranking is not verified species identification.
 
 The legacy startup smoke test verifies the dashboard with both native ML imports blocked. Model downloads, actual Gemini/CLIP live inference and BigQuery are not included in the isolated tests.
 Do not treat experimental AI-generated forecasts as a validated ecological analysis.
