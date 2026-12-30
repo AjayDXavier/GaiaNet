@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .evidence import candidate_imports, inventory, iucn_evidence
+from .comparison import ComparisonQuery, compare_jobs, demo_comparison
 from .climate import ClimateError, ClimateQuery, PowerClient, climate_context
 from .coverage import CoverageError, CoverageQuery, coverage, synthetic_demo
 from .gbif import GBIFClient, GBIFError, define_gbif_query_predicate
@@ -235,6 +236,14 @@ def create_app(settings: Settings | None = None, client: GBIFClient | None = Non
             return Response(markdown(report), media_type="text/markdown",
                 headers={"Content-Disposition": 'attachment; filename="gaianet-research-report.md"'})
         return report
+
+    @app.post("/v1/research/compare", dependencies=[Depends(reference_operator)])
+    def research_compare(query: ComparisonQuery):
+        return compare_jobs(store, query)
+
+    @app.get("/v1/research/compare/demo", dependencies=[Depends(reference_operator)])
+    def research_compare_demo():
+        return demo_comparison()
 
     @app.get("/v1/research/workspace", dependencies=[Depends(reference_operator)])
     def research_workspace(limit: int = Query(50,ge=1,le=100), offset: int = Query(0,ge=0,le=100000)):

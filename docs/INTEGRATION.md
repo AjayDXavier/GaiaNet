@@ -56,7 +56,7 @@ $env:GAIANET_ENABLE_CLIMATE_LIVE = "true"
 ```
 
 Open http://127.0.0.1:8000/research/atlas and select your imported job. No new
-GBIF download is required. The local app version remains 1.0.0.
+GBIF download is required. The local app version is 1.2.0 (temporal comparison release candidate).
 
 ### Original Streamlit UI (optional, separate terminal/environment)
 
@@ -72,6 +72,8 @@ The legacy AI panel uses the maintained Google GenAI SDK. Enter a Gemini Develop
 
 After identifying a candidate with a canonical scientific binomial, click **Explore candidate in research atlas**. Only the candidate name is transferred via a local URL fragment (removed from the current URL on receipt). Enter the operator token in the atlas. **Find matching imports** searches exact reported names in existing imported GBIF jobs without an external request; results are job-scoped. **Look up global IUCN** is a separate opt-in live request and works even when there are no matching local imports. Open a matching job to see its existing all-taxa grid, never a species-specific location layer. No photo, model notes, API key or operator token is transferred. A name match is not a verified photo identification, and no local match is not evidence of absence. No automatic GBIF downloads or IUCN requests occur.
     
+**Temporal comparison:** open the Compare section of the atlas and click **Try synthetic demo**, or select two imported jobs with the same country and equal-duration, nonoverlapping windows (earlier first). Only shared, independently retained cells are compared. See [temporal comparison](TEMPORAL_COMPARISON.md).
+
 The legacy startup smoke test verifies the dashboard with both native ML imports blocked. Model downloads, actual Gemini/CLIP live inference and BigQuery are not included in the isolated tests.
 Do not treat experimental AI-generated forecasts as a validated ecological analysis.
 The user must explicitly initiate any external model request. Run on a private

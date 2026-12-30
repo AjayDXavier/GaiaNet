@@ -9,6 +9,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from gaianet.api import create_app
+from gaianet import __version__
 from gaianet.settings import Settings
 import test_ingestion
 from test_ingestion import HEADER, QUERY
@@ -55,7 +56,7 @@ class OriginalEntrypointsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict(os.environ, {"GAIANET_DATA_DIR":tmp}):
                 with TestClient(old.create_app(settings=Settings(Path(tmp)))) as client:
-                    self.assertEqual(client.get("/").json()["version"], "1.0.0")
+                    self.assertEqual(client.get("/").json()["version"], __version__)
                     self.assertEqual(client.get("/research/atlas").status_code, 200)
                 self.assertEqual(os.environ["GAIANET_DATA_DIR"],tmp)
 

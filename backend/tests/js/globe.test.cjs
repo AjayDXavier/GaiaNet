@@ -64,3 +64,15 @@ test("local basemap is pinned Natural Earth land geometry without occurrence dat
     for(const [lon,lat] of ring)assert.ok(Number.isFinite(lon)&&Number.isFinite(lat)&&lon>=-180&&lon<=180&&lat>=-90&&lat<=90);
   }
 });
+
+test("comparison relief uses magnitude while color encodes signed direction",()=>{
+  const neg=cell(78,17),pos=cell(78,17),zero=cell(78,17);
+  neg.properties.delta_records=-20;pos.properties.delta_records=20;zero.properties.delta_records=0;
+  const a=g.cellMesh(neg,"delta_records",40,true),b=g.cellMesh(pos,"delta_records",40,true),z=g.cellMesh(zero,"delta_records",40,true);
+  approx(Math.hypot(...a.cap[0]),Math.hypot(...b.cap[0]));
+  assert.ok(Math.hypot(...a.cap[0])>Math.hypot(...z.cap[0]));
+  assert.ok(a.faces[0].color[2]>a.faces[0].color[0]);
+  assert.ok(b.faces[0].color[0]>b.faces[0].color[2]);
+  assert.deepEqual(z.faces[0].color,g.signedColor(0,0));
+  approx(g.metricLevel(-.5,.5,"delta_dataset_share_pp"),1);
+});

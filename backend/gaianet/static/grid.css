@@ -78,3 +78,14 @@ dl{margin:16px 0 0}dt{font-size:12px;color:var(--muted);margin:0 0 3px}dd{font-s
 #candidate-more{margin-top:10px}
 #candidate-local-status.error,#candidate-iucn-status.error{color:#a53027}
 @media(max-width:800px){#candidate-form,.candidate-evidence{grid-template-columns:1fr}#candidate-panel .panelhead{flex-wrap:wrap}}
+
+#compare-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;margin:14px 0}
+.compare-discover,.compare-pagination{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.compare-discover p{margin:0}
+.compare-provenance{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.compare-provenance>div{padding:14px;border:1px solid var(--border);border-radius:9px;min-width:0}.compare-provenance span{font-size:12px;color:var(--muted);display:block}.compare-provenance strong{display:block;margin-top:4px;font-size:16px}.compare-provenance p{overflow-wrap:anywhere}
+.compare-map-header{margin-top:22px}.compare-map-header h3{margin:0}.compare-map-header label{min-width:0;max-width:100%}
+.compare-legend{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--muted);font-size:12px;margin-top:12px}.compare-ramp{width:min(240px,45%);height:10px;border-radius:8px;background:linear-gradient(90deg,#4287e8,#d9dddb,#ff8738)}
+.compare-pagination{justify-content:flex-end;margin-top:12px}
+#compare-globe{height:clamp(300px,43vw,520px);background:#0c181e;touch-action:none;cursor:grab}
+#compare-globe.dragging{cursor:grabbing}#compare-status.error,#compare-discover-status.error{color:#a53027}
+#compare-mode.synthetic{background:#fff0d3;color:#8a520d;border-color:#f0cc8b}
+@media(max-width:780px){#compare-form,.compare-provenance{grid-template-columns:1fr}.compare-map-header label{width:100%}}

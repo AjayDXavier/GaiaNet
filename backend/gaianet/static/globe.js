@@ -41,19 +41,26 @@
       fit:angle>=Math.PI/2?1:clamp(.78/Math.sin(angle+4*DEG),1,6)};
   }
   const stops=[[.36,.73,.68],[.52,.82,.55],[.91,.86,.39],[1,.62,.24]];
+  const signedMetrics=new Set(["delta_records","delta_names","delta_dataset_share_pp"]);
   function metricLevel(value,max,metric) {
-    const t=clamp(Number(value)/(max||1),0,1);
+    const magnitude=signedMetrics.has(metric)?Math.abs(Number(value)):Number(value);
+    const t=clamp(magnitude/(max||1),0,1);
     return metric==="dominant_dataset_share"?t:Math.sqrt(t);
   }
   function heatColor(t) {
     const pos=clamp(t,0,1)*(stops.length-1), i=Math.floor(pos), a=stops[i],b=stops[Math.min(i+1,stops.length-1)];
     return a.map((n,j)=>n+(b[j]-n)*(pos-i));
   }
+  function signedColor(value,level) {
+    // Blue and amber encode direction, not good/bad; zero is neutral.
+    const neutral=[.85,.87,.86], target=value<0?[.26,.53,.91]:[1,.53,.22];
+    return neutral.map((n,i)=>n+(target[i]-n)*clamp(level,0,1));
+  }
   function cellMesh(f,metric,max,relief) {
     const level=metricLevel(f.properties[metric],max,metric);
     const base=1.003, top=1.010+(relief ? .13*level : 0);
     const bottom=featureCorners(f,base), cap=featureCorners(f,top);
-    const c=heatColor(level), faces=[];
+    const c=signedMetrics.has(metric)?signedColor(f.properties[metric],level):heatColor(level), faces=[];
     const push=(a,b,c,col)=>faces.push({verts:[a,b,c],color:col});
     push(cap[0],cap[1],cap[2],c);push(cap[0],cap[2],cap[3],c);
     for(let i=0;i<4;i++){
@@ -169,12 +176,14 @@
         this.onStatus("Drag to rotate · wheel or buttons to zoom · click a cell");this.draw();
       }catch(e){this.onStatus("Local coastline basemap unavailable. Grid data and globe controls still work.");this.draw();}
     }
-    setData(features,metric,relief){
+    setData(features,metric,relief,fixedMax=null){
       if(this.lost)return;
-      if(this.features===features&&this.count===features.length&&this.metric===metric&&this.relief===relief)return;
+      if(this.features===features&&this.count===features.length&&this.metric===metric&&this.relief===relief&&this.fixedMax===fixedMax)return;
       const newJob=this.features!==features, hadCells=this.count>0;
-      this.features=features;this.count=features.length;this.metric=metric;this.relief=relief;
-      this.max=metric==="dominant_dataset_share"?1:features.reduce((m,f)=>Math.max(m,Number(f.properties[metric])||0),1);
+      this.features=features;this.count=features.length;this.metric=metric;this.relief=relief;this.fixedMax=fixedMax;
+      this.max=metric==="dominant_dataset_share"?1:
+        Number.isFinite(fixedMax)&&fixedMax>=0?fixedMax:
+        features.reduce((m,f)=>Math.max(m,signedMetrics.has(metric)?Math.abs(Number(f.properties[metric])||0):Number(f.properties[metric])||0),1);
       this.meshes=features.map(f=>cellMesh(f,metric,this.max,relief));
       const verts=new Float32Array(this.meshes.length*10*3*6);
       let i=0;for(const m of this.meshes)for(const face of m.faces)for(const pos of face.verts){
@@ -258,6 +267,6 @@
       }
     }
   }
-  const api={unit,basis,project,dataView,cellMesh,triangleDepth,pickCell,sphereMesh,metricLevel,heatColor,Renderer};
+  const api={unit,basis,project,dataView,cellMesh,triangleDepth,pickCell,sphereMesh,metricLevel,heatColor,signedColor,Renderer};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.GaiaGlobe=api;
 })(typeof window!=="undefined"?window:globalThis);

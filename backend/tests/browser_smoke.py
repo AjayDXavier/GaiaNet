@@ -20,7 +20,7 @@ from gaianet.settings import Settings
 from gaianet.store import Store
 from test_climate import payload
 from test_coverage import feature,fixture_file,occurrence,polygon
-from test_evidence import create_job
+from test_evidence import QUERY, create_job
 from test_reference_data import IUCN_MANIFEST,PP_MANIFEST,iucn_fixture
 
 
@@ -122,11 +122,29 @@ def smoke():
                 with page.expect_download() as d:page.locator("#report-json").click()
                 report=json.loads(Path(d.value.path()).read_text())
                 assert report["ingestion"]["imported"]==12 and report["external_evidence"]["iucn"]=="excluded"
+                page.locator("#compare-demo").click()
+                expect(page.locator("#compare-mode")).to_contain_text("SYNTHETIC DEMO")
+                expect(page.locator("#compare-cells")).to_have_text("9")
+                page.locator("#compare-metric").select_option("delta_names")
+                page.locator("#compare-rows button").first.click()
+                expect(page.locator("#compare-selected")).to_contain_text("reported names")
+                second=create_job(Store(root/"gaianet.sqlite3"),[occurrence(i,78.45,17.45) for i in range(1,16)],
+                                  key="second-fixture",query={**QUERY,"start_date":"2025-11-03","end_date":"2025-11-04"})
+                page.locator("#compare-discover").click()
+                expect(page.locator("#compare-choices option")).to_have_count(2)
+                page.locator("#compare-baseline").fill(job)
+                page.locator("#compare-followup").fill(second)
+                page.locator("#compare-run").click()
+                expect(page.locator("#compare-mode")).to_contain_text("LOCAL GBIF COMPARISON")
+                expect(page.locator("#compare-cells")).to_have_text("1")
+                expect(page.locator("#compare-delta")).to_have_text("+3")
+                expect(page.locator("#compare-rows")).to_contain_text("+3")
                 page.set_viewport_size({"width":390,"height":844})
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+1"),"Mobile page overflow"
                 page.locator("#clear-session").click();expect(page.locator("#token")).to_have_value("")
                 expect(page.locator("#job")).to_have_value("");expect(page.locator("#total")).to_have_text("—")
                 expect(page.locator("#candidate-name")).to_have_value("")
+                expect(page.locator("#compare-result")).to_be_hidden()
                 assert not errors,errors
                 browser.close()
                 print("Browser smoke passed (workspace, atlas, weather, IUCN, v0.6 demo and mock local snapshot, risk, reports, mobile, session clear)")

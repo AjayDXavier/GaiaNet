@@ -9,16 +9,17 @@
   <script defer src="/research/assets/globe.js"></script>
   <script defer src="/research/assets/grid.js"></script>
   <script defer src="/research/assets/candidate.js"></script>
+  <script defer src="/research/assets/compare.js"></script>
 </head>
 <body>
-  <header><div class="brand"><span class="mark" aria-hidden="true">✳</span> GaiaNet<span class="version"> / Research workspace</span></div><div class="header-actions"><span class="quiet">Local research · v1.0</span><button id="clear-session" type="button">Clear session</button></div></header>
+  <header><div class="brand"><span class="mark" aria-hidden="true">✳</span> GaiaNet<span class="version"> / Research workspace</span></div><div class="header-actions"><span class="quiet">Local research · v1.2</span><button id="clear-session" type="button">Clear session</button></div></header>
   <main>
     <section class="heading">
       <div><h1>Research atlas</h1><p>Explore biodiversity observations, environmental context and conservation evidence in one local research workspace.</p></div>
       <a href="/docs">API documentation ↗</a>
     </section>
     <nav class="section-nav" aria-label="Research workspace sections">
-      <a href="#controls">Job</a><a href="#candidate-panel">Species candidate</a><a href="#map-panel">Atlas</a><a href="#climate-panel">Weather</a><a href="#evidence-title">IUCN evidence</a><a href="#coverage-title">Boundaries</a><a href="#risk-panel">Screening</a><a href="#report-panel">Report</a>
+      <a href="#controls">Job</a><a href="#candidate-panel">Species candidate</a><a href="#map-panel">Atlas</a><a href="#compare-panel">Compare</a><a href="#climate-panel">Weather</a><a href="#evidence-title">IUCN evidence</a><a href="#coverage-title">Boundaries</a><a href="#risk-panel">Screening</a><a href="#report-panel">Report</a>
     </nav>
     <form id="controls" autocomplete="off">
       <div class="fields">
@@ -116,6 +117,43 @@
         <p class="subtle">Source concentration can signal uneven reporting; it does not measure sampling effort.</p>
         <h3>Source</h3><p id="doi" class="subtle">—</p><p id="scope" class="subtle">—</p><p class="subtle">Basemap: <a href="https://www.naturalearthdata.com/about/terms-of-use/" target="_blank" rel="noopener noreferrer">Natural Earth</a> (1:110m land).</p>
       </aside>
+    </section>
+    <section class="evidence-panel" id="compare-panel" aria-labelledby="compare-title">
+      <div class="panelhead"><div><h2 id="compare-title">Temporal observation comparison</h2><p>Compare two imported jobs from the same country and equal, nonoverlapping date windows.</p></div><button type="button" class="secondary-button" id="compare-demo">Try synthetic demo</button></div>
+      <form id="compare-form" autocomplete="off">
+        <label>Baseline job (earlier)<input id="compare-baseline" maxlength="64" required list="compare-choices" placeholder="Imported job ID"></label>
+        <label>Follow-up job (later)<input id="compare-followup" maxlength="64" required list="compare-choices" placeholder="Imported job ID"></label>
+        <button type="submit" id="compare-run">Compare imports</button>
+        <datalist id="compare-choices"></datalist>
+      </form>
+      <div class="compare-discover"><button id="compare-discover" type="button" class="secondary-button">Load job choices</button><button id="compare-discover-more" type="button" class="secondary-button" hidden>More choices</button><p id="compare-discover-status" class="subtle" role="status">Use the operator token above. Choose imported jobs or paste their IDs.</p></div>
+      <p id="compare-status" role="status" aria-live="polite" class="subtle">No live provider requests are made. The demo uses fictional observations only.</p>
+      <div id="compare-result" hidden>
+        <p id="compare-mode" class="coverage-mode"></p>
+        <div class="compare-provenance"><div><span>Earlier window</span><strong id="compare-a-window">—</strong><p id="compare-a-doi" class="subtle"></p></div><div><span>Later window</span><strong id="compare-b-window">—</strong><p id="compare-b-doi" class="subtle"></p></div></div>
+        <div class="coverage-stats">
+          <div><span>Cells retained in both</span><strong id="compare-cells">—</strong></div>
+          <div><span>Earlier records in shared cells</span><strong id="compare-a-records">—</strong></div>
+          <div><span>Later records in shared cells</span><strong id="compare-b-records">—</strong></div>
+          <div><span>Difference · later minus earlier</span><strong id="compare-delta">—</strong></div>
+        </div>
+        <div id="compare-visual" hidden>
+          <div class="panelhead compare-map-header"><div><h3>Matched-cell differences</h3><p id="compare-page"></p></div>
+          <label>Color by<select id="compare-metric"><option value="delta_records">Occurrence record difference</option><option value="delta_names">Reported name difference</option><option value="delta_dataset_share_pp">Dominant dataset share difference (pp)</option></select></label></div>
+          <div class="compare-globe-area" id="compare-globe-area">
+            <div class="globe-wrap"><canvas id="compare-globe" tabindex="0" role="img" aria-label="Interactive globe of shared coarse cell differences; use the table for exact values. Drag or use arrow keys to rotate and use plus and minus to zoom."></canvas>
+              <div class="globe-tools"><button type="button" id="compare-zoom-in" aria-label="Zoom comparison in">+</button><button type="button" id="compare-zoom-out" aria-label="Zoom comparison out">−</button><button type="button" id="compare-focus">Focus page</button></div>
+            </div>
+            <div class="compare-legend"><span id="compare-legend-negative">Fewer</span><div class="compare-ramp"></div><span id="compare-legend-positive">More</span></div>
+            <p class="subtle">Blue: negative difference; gray: zero; amber: positive. Height shows absolute difference, not elevation. Colors use the full comparison's scale across pages.</p>
+          </div>
+          <p id="compare-globe-status" class="subtle" role="status"></p>
+          <p id="compare-selected" class="subtle" role="status">Select a cell on the globe or in the table to inspect it.</p>
+          <div class="table-scroll"><table><thead><tr><th>Cell (west, south)</th><th>Earlier records</th><th>Later records</th><th>Record Δ</th><th>Name Δ</th><th>Dataset share Δ (pp)</th></tr></thead><tbody id="compare-rows"></tbody></table></div>
+          <div class="compare-pagination"><button type="button" id="compare-prev" class="secondary-button" disabled>Previous cells</button><button type="button" id="compare-next" class="secondary-button" disabled>Next cells</button></div>
+        </div>
+        <p class="subtle">Only cells retained independently in both jobs are shown. Other cells are not zero. These are differences in reported observations, not population or verified species richness. Equal windows do not establish equal sampling effort or comparability across seasons, taxonomy and datasets. The demo is never included in a real report.</p>
+      </div>
     </section>
     <section class="evidence-panel" id="climate-panel" aria-labelledby="climate-title">
       <div class="panelhead"><div><h2 id="climate-title">Weather context · NASA POWER</h2><p>Daily temperature, relative humidity and precipitation for the selected coarse cell and job dates.</p></div>
