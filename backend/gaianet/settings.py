@@ -19,6 +19,10 @@ class Settings:
     iucn_token: str = field(default="", repr=False)
     protected_planet_token: str = field(default="", repr=False)
 
+    gemini_live_enabled: bool = False
+    gemini_key: str = field(default="", repr=False)
+    gemini_model: str = ""
+
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
@@ -27,6 +31,9 @@ class Settings:
             operator_token=os.getenv("GAIANET_OPERATOR_TOKEN", ""),
             gbif_username=os.getenv("GBIF_USERNAME", ""),
             gbif_password=os.getenv("GBIF_PASSWORD", ""),
+            gemini_live_enabled=os.getenv("GAIANET_ENABLE_GEMINI_LIVE", "").lower() == "true",
+            gemini_key=os.getenv("GEMINI_API_KEY", ""),
+            gemini_model=os.getenv("GAIANET_GEMINI_MODEL", "").strip(),
             climate_live_enabled=os.getenv("GAIANET_ENABLE_CLIMATE_LIVE", "").lower() == "true",
             reference_access_enabled=os.getenv("GAIANET_ENABLE_REFERENCE_ACCESS", "").lower() == "true",
             reference_live_enabled=os.getenv("GAIANET_ENABLE_REFERENCE_LIVE_LOOKUP", "").lower() == "true",

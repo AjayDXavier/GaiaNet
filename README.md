@@ -1,6 +1,6 @@
 # GaiaNet — Biodiversity Intelligence
 
-## Current development: unified research workspace
+## GaiaNet 2.0 · Research Studio
 
 GaiaNet began at SEED Hackathon 2025 and is continuing in its original repository. The new local FastAPI research workspace extends the original Streamlit and ingestion architecture, rather than replacing those contributions or rewriting the original Git history.
 
@@ -15,8 +15,9 @@ These are credits for the original project, not a claim of co-authorship of late
 - [Research workspace documentation](docs/RESEARCH_WORKSPACE.md)
 - [Acceptance checklist (v1.0 historical)](docs/VERIFY_1_0.md)
 - [Temporal observation comparison (v1.2)](docs/TEMPORAL_COMPARISON.md)
+- [GaiaNet 2.0 release, setup and deployment](docs/RELEASE_2_0.md)
 
-The research atlas uses FastAPI, HTML/CSS, JavaScript and WebGL. The original Streamlit AI dashboard remains available, with an explicit scientific-name candidate handoff to the local atlas. Candidate names can be searched across existing imported GBIF jobs or checked against a separately requested global IUCN assessment; the atlas remains an all-taxa job-level visualization. The original hackathon documentation follows for historical context; experimental forecasts and simulated analysis are not validated scientific results.
+The unified React Studio is served at `/research/studio` by FastAPI; the classic atlas remains at `/research/atlas`. Both use local WebGL observation grids. The original Streamlit AI dashboard remains available, with an explicit scientific-name candidate handoff to the local atlas. Candidate names can be searched across existing imported GBIF jobs or checked against a separately requested global IUCN assessment; the atlas remains an all-taxa job-level visualization. The original hackathon documentation follows for historical context; experimental forecasts and simulated analysis are not validated scientific results.
 
 ---
 

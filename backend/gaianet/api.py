@@ -4,12 +4,15 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .evidence import candidate_imports, inventory, iucn_evidence
+from .environment import WeatherPairQuery, paired_weather
+from .photo import GeminiPhotoClient, PhotoError, MAX_PHOTO_BYTES, identify
 from .comparison import ComparisonQuery, compare_jobs, demo_comparison
 from .climate import ClimateError, ClimateQuery, PowerClient, climate_context
 from .coverage import CoverageError, CoverageQuery, coverage, synthetic_demo
@@ -30,7 +33,8 @@ from .workspace import workspace
 def create_app(settings: Settings | None = None, client: GBIFClient | None = None,
                iucn_client: IUCNClient | None = None,
                protected_client: ProtectedPlanetClient | None = None,
-               power_client: PowerClient | None = None) -> FastAPI:
+               power_client: PowerClient | None = None,
+               photo_client: GeminiPhotoClient | None = None) -> FastAPI:
     cfg = settings or Settings.from_env()
     store = Store(cfg.data_dir / "gaianet.sqlite3")
     gbif = client or GBIFClient(cfg.gbif_username, cfg.gbif_password)
@@ -40,6 +44,7 @@ def create_app(settings: Settings | None = None, client: GBIFClient | None = Non
     protected = protected_client or ProtectedPlanetClient(cfg.protected_planet_token)
 
     power = power_client or PowerClient()
+    photo = photo_client or GeminiPhotoClient(cfg.gemini_key, cfg.gemini_model)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -74,6 +79,12 @@ def create_app(settings: Settings | None = None, client: GBIFClient | None = Non
             raise HTTPException(status_code=401, detail="Operator authorization required",
                                 headers={"WWW-Authenticate": "Bearer"})
 
+    def aggregate_operator(authorization: Annotated[str | None, Header()] = None):
+        if not cfg.operator_token or not (cfg.reference_access_enabled or cfg.live_enabled):
+            raise HTTPException(503, "Local data access is disabled or not configured")
+        if not hmac.compare_digest((authorization or "").encode(), ("Bearer " + cfg.operator_token).encode()):
+            raise HTTPException(401, "Operator authorization required", headers={"WWW-Authenticate": "Bearer"})
+
     def require_reference_live():
         if not cfg.reference_live_enabled:
             raise HTTPException(status_code=503, detail="Live reference lookup is disabled")
@@ -81,12 +92,19 @@ def create_app(settings: Settings | None = None, client: GBIFClient | None = Non
     @app.middleware("http")
     async def no_reference_cache(request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith(("/v1/reference/", "/v1/research/")):
+        if request.url.path.startswith("/v1/"):
             response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
         return response
 
     @app.exception_handler(ReferenceUpstreamError)
     async def reference_upstream_error(request, exc):
+        return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
+
+    @app.exception_handler(PhotoError)
+    async def photo_error(request, exc):
         return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
 
     @app.exception_handler(ClimateError)
@@ -145,7 +163,7 @@ def create_app(settings: Settings | None = None, client: GBIFClient | None = Non
     def ingest(job_id: str):
         return service.ingest_archive(job_id)
 
-    @app.get("/v1/observations/summary")
+    @app.get("/v1/observations/summary", dependencies=[Depends(aggregate_operator)])
     def summary(limit: int = Query(25, ge=1, le=100)):
         return store.summary(limit)
 
@@ -245,6 +263,26 @@ def create_app(settings: Settings | None = None, client: GBIFClient | None = Non
     def research_compare_demo():
         return demo_comparison()
 
+    @app.post("/v1/research/compare/weather", dependencies=[Depends(reference_operator)])
+    def compare_weather(query: WeatherPairQuery):
+        if not cfg.climate_live_enabled:
+            raise HTTPException(503, "Climate live queries are disabled")
+        return paired_weather(store, query, power)
+
+    @app.post("/v1/research/photo/identify", dependencies=[Depends(reference_operator)])
+    async def identify_photo(request: Request):
+        if not cfg.gemini_live_enabled or not cfg.gemini_key or not cfg.gemini_model:
+            raise HTTPException(503, "Server Gemini identification is not configured or enabled")
+        content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if content_type not in ("image/jpeg", "image/png"):
+            raise HTTPException(415, "Upload a JPEG or PNG image")
+        raw = bytearray()
+        async for chunk in request.stream():
+            if len(raw) + len(chunk) > MAX_PHOTO_BYTES:
+                raise HTTPException(413, "Image exceeds 8 MiB")
+            raw.extend(chunk)
+        return await run_in_threadpool(identify, bytes(raw), content_type, photo, cfg.gemini_model)
+
     @app.get("/v1/research/workspace", dependencies=[Depends(reference_operator)])
     def research_workspace(limit: int = Query(50,ge=1,le=100), offset: int = Query(0,ge=0,le=100000)):
         return workspace(store,references,cfg,limit,offset)
@@ -253,6 +291,15 @@ def create_app(settings: Settings | None = None, client: GBIFClient | None = Non
     # research endpoint; credentials stay in the user's browser memory.
     static = Path(__file__).with_name("static")
     app.mount("/research/assets", StaticFiles(directory=static), name="research_assets")
+
+    @app.get("/research", include_in_schema=False)
+    @app.get("/research/studio", include_in_schema=False)
+    def studio_viewer():
+        return FileResponse(static / "studio.html", media_type="text/html", headers={
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
+                "connect-src 'self'; img-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        })
 
     @app.get("/research/atlas", include_in_schema=False)
     @app.get("/research/grid", include_in_schema=False)

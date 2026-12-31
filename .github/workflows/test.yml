@@ -24,8 +24,15 @@ jobs:
           node-version: "22"
       - run: node --check gaianet/static/grid.js
       - run: node --check gaianet/static/globe.js
-      - run: node --test tests/js/globe.test.cjs
-      - run: python -m pip install 'streamlit>=1.36,<2' matplotlib
+      - run: node --test tests/js/*.test.cjs
+      - name: Build and verify React Studio
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+          git diff --exit-code -- ../backend/gaianet/static/studio.js ../backend/gaianet/static/studio.js.LEGAL.txt
+      - run: python -m pip install 'streamlit>=1.36,<2' matplotlib google-genai
       - run: python tests/legacy_streamlit_smoke.py
   browser-smoke:
     runs-on: ubuntu-latest
@@ -43,3 +50,4 @@ jobs:
       - run: python -m pip install -r requirements.txt playwright
       - run: python -m playwright install --with-deps chromium
       - run: python tests/browser_smoke.py
+      - run: python tests/studio_browser_smoke.py

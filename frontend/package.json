@@ -1,0 +1,12 @@
+{
+  "name":"gaianet-research-studio",
+  "version":"2.0.0",
+  "private":true,
+  "type":"module",
+  "scripts":{
+    "build":"esbuild src/studio.jsx --bundle --minify --legal-comments=external --define:process.env.NODE_ENV=\\\"production\\\" --target=es2022 --outfile=../backend/gaianet/static/studio.js",
+    "test":"node --test tests/*.test.mjs"
+  },
+  "dependencies":{"react":"19.3.1","react-dom":"19.3.1"},
+  "devDependencies":{"esbuild":"0.28.2"}
+}

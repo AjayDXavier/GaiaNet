@@ -154,7 +154,7 @@ class IngestionTests(unittest.TestCase):
         repeat = self.client.post(f"/v1/ingestion/jobs/{job_id}/import", headers=HEADER)
         self.assertEqual(repeat.json()["imported"], 2)
         self.assertEqual(len(self.calls), 3)
-        summary = self.client.get("/v1/observations/summary").json()
+        summary = self.client.get("/v1/observations/summary", headers=HEADER).json()
         self.assertEqual(summary["distinct_occurrence_records"], 2)
         self.assertNotIn("latitude", json.dumps(summary))
         self.assertIn("not population counts", summary["interpretation"])
@@ -206,7 +206,7 @@ class IngestionTests(unittest.TestCase):
         self.assertEqual(result.status_code, 502)
         job = self.client.get(f"/v1/ingestion/jobs/{job_id}", headers=HEADER).json()
         self.assertEqual(job["state"], "ready")
-        self.assertEqual(self.client.get("/v1/observations/summary").json()["distinct_occurrence_records"], 0)
+        self.assertEqual(self.client.get("/v1/observations/summary", headers=HEADER).json()["distinct_occurrence_records"], 0)
 
     def test_external_redirect_refused(self):
         def redirect(req):

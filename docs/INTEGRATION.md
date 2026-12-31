@@ -14,8 +14,9 @@ changes are not attributed to the original contributors unless they made them.
   an explicit local atlas link and does not automatically query raw WDPA rows.
   Optional BigQuery metadata check uses locally configured application credentials
   and `GAIANET_BIGQUERY_TABLE`, not a hardcoded service-account path.
-- The research workspace remains the verified FastAPI + HTML/CSS/JavaScript/WebGL
-  implementation in `backend/`; no React or Streamlit rewrite was introduced.
+- The classic FastAPI + HTML/CSS/JavaScript/WebGL atlas remains available in
+  `backend/`. Version 2.0 adds the same-origin React Studio, without removing
+  the original Streamlit dashboard or compatibility entrypoints.
 - The original `gaianet-ingestor/main.py` becomes a compatibility launcher of
   that same backend. GET / is a health alias; POST /ingest/gbif maps to the
   authenticated, country/date-bounded v1.0 ingestion endpoint. Anonymous root
@@ -56,7 +57,7 @@ $env:GAIANET_ENABLE_CLIMATE_LIVE = "true"
 ```
 
 Open http://127.0.0.1:8000/research/atlas and select your imported job. No new
-GBIF download is required. The local app version is 1.2.0 (temporal comparison release candidate).
+GBIF download is required. The local app version is 2.0.0 (release candidate); open http://127.0.0.1:8000/research/studio for the unified interface. See [2.0 release and deployment](RELEASE_2_0.md).
 
 ### Original Streamlit UI (optional, separate terminal/environment)
 

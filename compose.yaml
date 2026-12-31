@@ -1,0 +1,38 @@
+# Private single-operator development deployment, not a public multi-user service.
+services:
+  gaianet:
+    build:
+      context: ./backend
+    ports:
+      - "127.0.0.1:8000:8080"
+    environment:
+      GAIANET_DATA_DIR: /app/data
+      GAIANET_OPERATOR_TOKEN: ${GAIANET_OPERATOR_TOKEN:-}
+      GAIANET_ENABLE_REFERENCE_ACCESS: ${GAIANET_ENABLE_REFERENCE_ACCESS:-false}
+      GAIANET_ENABLE_REFERENCE_LIVE_LOOKUP: ${GAIANET_ENABLE_REFERENCE_LIVE_LOOKUP:-false}
+      GAIANET_ENABLE_LIVE_INGEST: ${GAIANET_ENABLE_LIVE_INGEST:-false}
+      GAIANET_ENABLE_CLIMATE_LIVE: ${GAIANET_ENABLE_CLIMATE_LIVE:-false}
+      GAIANET_ENABLE_GEMINI_LIVE: ${GAIANET_ENABLE_GEMINI_LIVE:-false}
+      GBIF_USERNAME: ${GBIF_USERNAME:-}
+      GBIF_PASSWORD: ${GBIF_PASSWORD:-}
+      IUCN_API_TOKEN: ${IUCN_API_TOKEN:-}
+      PROTECTED_PLANET_API_TOKEN: ${PROTECTED_PLANET_API_TOKEN:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GAIANET_GEMINI_MODEL: ${GAIANET_GEMINI_MODEL:-}
+    volumes:
+      - gaianet-data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 45s
+volumes:
+  gaianet-data:

@@ -183,6 +183,7 @@ st.write("Upload an image → get species detection → forecast population → 
 # SIDEBAR — API KEY
 # =========================================================
 st.sidebar.header("Research workspace")
+st.sidebar.link_button("Open GaiaNet 2.0 research studio", "http://127.0.0.1:8000/research/studio", use_container_width=True)
 st.sidebar.link_button("Open 3D research atlas", "http://127.0.0.1:8000/research/atlas", use_container_width=True)
 st.sidebar.caption("Start the GaiaNet backend locally first. Enter the operator token in the atlas, not here.")
 st.sidebar.header("Configuration")

@@ -87,7 +87,7 @@ Supply `Authorization: Bearer <operator-token>` on ingestion endpoints.
 | `GET /v1/ingestion/jobs/{job_id}` | Poll local job state |
 | `POST /v1/ingestion/jobs/{job_id}/refresh` | Check GBIF status and DOI |
 | `POST /v1/ingestion/jobs/{job_id}/import` | Download and normalize the completed archive |
-| `GET /v1/observations/summary` | Country/taxon record totals; no specific coordinates |
+| `GET /v1/observations/summary` | Operator-authorized country/taxon record totals; no specific coordinates |
 
 Wait until GBIF reports a successful download and the job becomes `ready` before importing.
 Version 0.3.1 accepts the observed GBIF HTTPS redirect to `occurrence-download.gbif.org`.

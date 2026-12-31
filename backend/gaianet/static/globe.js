@@ -194,6 +194,13 @@
       if(features.length&&(newJob||!hadCells))this.reset(false);
       if(!features.length)this.selected=null;
     }
+    dispose(){
+      if(this.lost)return;
+      this.lost=true;
+      const gl=this.gl;
+      for(const buffer of [this.earthBuffer,this.indices,this.cellBuffer,this.lineBuffer])gl.deleteBuffer(buffer);
+      gl.deleteTexture(this.texture);gl.deleteProgram(this.earth);gl.deleteProgram(this.cells);
+    }
     select(f){this.selected=f?f.id:null;}
     reset(fit=false){
       const view=dataView(this.features||[]);this.lon=view.lon;this.lat=clamp(view.lat,-89,89);this.zoom=fit?view.fit:1;this.draw();
